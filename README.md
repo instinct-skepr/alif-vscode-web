@@ -15,7 +15,9 @@ Builds Code - OSS (the open-source VS Code) for the browser, with two things add
 3. **`extensions/alif`** — the Alif extension from
    [iskepr/AlifExtension](https://github.com/iskepr/AlifExtension), packaged as a built-in
    **web** extension: language, grammar, snippets, theme, icon theme, hover, completion,
-   formatter and diagnostics, plus the RTL command.
+   formatter and diagnostics, plus the RTL command. It is one CommonJS file, because the
+   browser extension host loads the entry with `new Function(...)` and a `require` that only
+   knows `vscode` — no relative requires, no ES modules. See `extensions/alif/README.md`.
 
 GitHub Actions builds it on Microsoft's public code and publishes the static output to
 GitHub Pages. Nothing is built on anyone's laptop.
