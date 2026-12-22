@@ -7,7 +7,12 @@ Builds Code - OSS (the open-source VS Code) for the browser, with two things add
    contains Arabic is laid out right-to-left on its own; an English line next to it stays
    left-to-right. It adds the editor setting `editor.rtlAutoDetect` (off by default; the
    Alif extension turns it on for `.alif` files).
-2. **`extensions/alif`** — the Alif extension from
+2. **`patches/0002-web-workbench-shell-entry.patch`** — the web build target bundles the
+   workbench as a library (`vs/workbench/workbench.web.main.internal`) and not the browser
+   shell (`vs/code/browser/workbench/workbench`) that `workbench.html` loads and that calls
+   `create()`. Without this the page loads and stays blank. The patch adds the shell to the
+   web target's entry points and to its CSS entry points.
+3. **`extensions/alif`** — the Alif extension from
    [iskepr/AlifExtension](https://github.com/iskepr/AlifExtension), packaged as a built-in
    **web** extension: language, grammar, snippets, theme, icon theme, hover, completion,
    formatter and diagnostics, plus the RTL command.
@@ -117,8 +122,9 @@ Does not work, by nature of a browser:
 ## Layout
 
 ```
-.github/workflows/build-pages.yml   build + deploy
-patches/0001-rtl-autodetect.patch   PR #311934, repaired (see above)
-extensions/alif/                    Alif extension, web build
-scripts/make-static-site.mjs        vscode-web -> Pages-ready site
+.github/workflows/build-pages.yml                build + deploy
+patches/0001-rtl-autodetect.patch                PR #311934, repaired (see above)
+patches/0002-web-workbench-shell-entry.patch     makes the web target emit the browser shell
+extensions/alif/                                 Alif extension, web build
+scripts/make-static-site.mjs                     vscode-web -> Pages-ready site
 ```

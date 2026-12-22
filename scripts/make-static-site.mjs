@@ -63,6 +63,21 @@ const configuration = {
 await mkdir(dest, { recursive: true });
 await cp(src, dest, { recursive: true });
 
+// The page is blank, not broken, when these are missing, so check them here.
+// workbench.js/workbench.css come from the browser shell entry that
+// patches/0002-web-workbench-shell-entry.patch adds to the web build target.
+for (const relative of [
+	'out/vs/code/browser/workbench/workbench.js',
+	'out/vs/code/browser/workbench/workbench.css'
+]) {
+	if (!(await exists(path.join(dest, relative)))) {
+		console.error(`missing ${relative} in the build output`);
+		console.error('the web target built the workbench library but not the browser shell that boots it;');
+		console.error('check that patches/0002-web-workbench-shell-entry.patch was applied before the build.');
+		process.exit(1);
+	}
+}
+
 let html = await readFile(workbenchHtml, 'utf8');
 
 // These four are copied to the root of the build output by the gulp packaging

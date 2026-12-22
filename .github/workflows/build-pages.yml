@@ -49,9 +49,13 @@ jobs:
           path: vscode
           fetch-depth: 1
 
-      - name: Apply the RTL patch
+      - name: Apply the patches
         working-directory: vscode
-        run: git apply --verbose "$GITHUB_WORKSPACE/patches/0001-rtl-autodetect.patch"
+        run: |
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "applying $(basename "$patch")"
+            git apply --verbose "$patch"
+          done
 
       - name: Add the Alif extension as a built-in extension
         run: |
