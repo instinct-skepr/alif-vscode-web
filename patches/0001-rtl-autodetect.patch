@@ -1,0 +1,189 @@
+diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
+index 992c061b..83908e51 100644
+--- a/src/vs/editor/common/config/editorOptions.ts
++++ b/src/vs/editor/common/config/editorOptions.ts
+@@ -581,6 +581,11 @@ export interface IEditorOptions {
+ 	 * Defaults to true.
+ 	 */
+ 	doubleClickSelectsBlock?: boolean;
++	/**
++	 * Controls whether lines containing RTL text are rendered with RTL direction automatically.
++	 * Defaults to false.
++	 */
++	rtlAutoDetect?: boolean;
+ 	/**
+ 	 * Controls if the editor should allow to move selections via drag and drop.
+ 	 * Defaults to false.
+@@ -6012,7 +6017,9 @@ export const enum EditorOption {
+ 	doubleClickSelectsBlock,
+ 	fullwidthCharacterWidth,
+ 	// Must come after `fullwidthCharacterWidth`, which it is computed from.
+-	effectiveFullwidthCharacterWidth
++	effectiveFullwidthCharacterWidth,
++	// Appended last so existing ordinals (and standaloneEnums.ts / monaco.d.ts) stay stable.
++	rtlAutoDetect
+ }
+ 
+ export const EditorOptions = {
+@@ -6940,6 +6947,12 @@ export const EditorOptions = {
+ 	tabFocusMode: register(new EditorBooleanOption(EditorOption.tabFocusMode, 'tabFocusMode', false,
+ 		{ markdownDescription: nls.localize('tabFocusMode', "Controls whether the editor receives tabs or defers them to the workbench for navigation.") }
+ 	)),
++	rtlAutoDetect: register(new EditorBooleanOption(
++		EditorOption.rtlAutoDetect, 'rtlAutoDetect', false,
++		{
++			description: nls.localize('rtlAutoDetect', "Controls whether lines containing RTL text are rendered with RTL direction automatically.")
++		}
++	)),
+ 	layoutInfo: register(new EditorLayoutInfoComputer()),
+ 	wrappingInfo: register(new EditorWrappingInfoComputer()),
+ 	wrappingIndent: register(new WrappingIndentOption()),
+diff --git a/src/vs/editor/common/standalone/standaloneEnums.ts b/src/vs/editor/common/standalone/standaloneEnums.ts
+index 0db8ef88..fd8e348c 100644
+--- a/src/vs/editor/common/standalone/standaloneEnums.ts
++++ b/src/vs/editor/common/standalone/standaloneEnums.ts
+@@ -350,7 +350,8 @@ export enum EditorOption {
+ 	effectiveAllowVariableFonts = 173,
+ 	doubleClickSelectsBlock = 174,
+ 	fullwidthCharacterWidth = 175,
+-	effectiveFullwidthCharacterWidth = 176
++	effectiveFullwidthCharacterWidth = 176,
++	rtlAutoDetect = 177
+ }
+ 
+ /**
+diff --git a/src/vs/editor/common/viewModel/viewModelImpl.ts b/src/vs/editor/common/viewModel/viewModelImpl.ts
+index d8dd47f7..db999c25 100644
+--- a/src/vs/editor/common/viewModel/viewModelImpl.ts
++++ b/src/vs/editor/common/viewModel/viewModelImpl.ts
+@@ -856,7 +856,7 @@ export class ViewModel extends Disposable implements IViewModel {
+ 		return this._lines.getInjectedTextAt(viewPosition);
+ 	}
+ 
+-	private _getTextDirection(lineNumber: number, decorations: ViewModelDecoration[]): TextDirection {
++	private _getTextDirection(lineNumber: number, lineContent: string, decorations: ViewModelDecoration[]): TextDirection {
+ 		let rtlCount = 0;
+ 
+ 		for (const decoration of decorations) {
+@@ -872,12 +872,24 @@ export class ViewModel extends Disposable implements IViewModel {
+ 			}
+ 		}
+ 
+-		return rtlCount > 0 ? TextDirection.RTL : TextDirection.LTR;
++		if (rtlCount > 0) {
++			return TextDirection.RTL;
++		}
++		if (rtlCount < 0) {
++			return TextDirection.LTR;
++		}
++		if (this._configuration.options.get(EditorOption.rtlAutoDetect)
++			&& this.model.mightContainRTL()
++			&& strings.containsRTL(lineContent)) {
++			return TextDirection.RTL;
++		}
++
++		return TextDirection.LTR;
+ 	}
+ 
+ 	public getTextDirection(lineNumber: number): TextDirection {
+ 		const decorationsCollection = this._decorations.getDecorationsOnLine(lineNumber);
+-		return this._getTextDirection(lineNumber, decorationsCollection.decorations);
++		return this._getTextDirection(lineNumber, this.getLineContent(lineNumber), decorationsCollection.decorations);
+ 	}
+ 
+ 	public getViewportViewLineRenderingData(visibleRange: Range, lineNumber: number): ViewLineRenderingData {
+@@ -917,7 +929,7 @@ export class ViewModel extends Disposable implements IViewModel {
+ 			inlineDecorations,
+ 			tabSize,
+ 			lineData.startVisibleColumn,
+-			this._getTextDirection(lineNumber, decorations),
++			this._getTextDirection(lineNumber, lineData.content, decorations),
+ 			hasVariableFonts
+ 		);
+ 	}
+diff --git a/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts b/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
+index 06ee277c..44d83d8f 100644
+--- a/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
++++ b/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
+@@ -7,7 +7,7 @@ import assert from 'assert';
+ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+ import { Position } from '../../../common/core/position.js';
+ import { Range } from '../../../common/core/range.js';
+-import { EndOfLineSequence, PositionAffinity } from '../../../common/model.js';
++import { EndOfLineSequence, PositionAffinity, TextDirection } from '../../../common/model.js';
+ import { ViewEventHandler } from '../../../common/viewEventHandler.js';
+ import { ViewEvent } from '../../../common/viewEvents.js';
+ import { testViewModel } from './testViewModel.js';
+@@ -149,6 +149,38 @@ suite('ViewModel', () => {
+ 		});
+ 	});
+ 
++	test('rtlAutoDetect renders Arabic text as RTL when enabled', () => {
++		testViewModel(['مرحبا، Hello world!'], { rtlAutoDetect: true }, (viewModel) => {
++			assert.strictEqual(viewModel.getTextDirection(1), TextDirection.RTL);
++		});
++	});
++
++	test('rtlAutoDetect keeps Arabic text as LTR when disabled', () => {
++		testViewModel(['مرحبا، Hello world!'], { rtlAutoDetect: false }, (viewModel) => {
++			assert.strictEqual(viewModel.getTextDirection(1), TextDirection.LTR);
++		});
++	});
++
++	test('rtlAutoDetect still allows forcing LTR direction via decorations', () => {
++		testViewModel(['مرحبا، Hello world!'], { rtlAutoDetect: true }, (viewModel, model) => {
++			model.deltaDecorations([], [{
++				range: new Range(1, 1, 1, 1),
++				options: {
++					description: 'text-direction-ltr',
++					textDirection: TextDirection.LTR,
++				}
++			}]);
++
++			assert.strictEqual(viewModel.getTextDirection(1), TextDirection.LTR);
++		});
++	});
++
++	test('rtlAutoDetect renders ASCII-only lines as LTR', () => {
++		testViewModel(['Hello world!'], { rtlAutoDetect: true }, (viewModel) => {
++			assert.strictEqual(viewModel.getTextDirection(1), TextDirection.LTR);
++		});
++	});
++
+ 	function assertGetPlainTextToCopy(text: string[], ranges: Range[], emptySelectionClipboard: boolean, expected: string | string[]): void {
+ 		testViewModel(text, {}, (viewModel, model) => {
+ 			const actual = viewModel.getPlainTextToCopy(ranges, emptySelectionClipboard, false);
+diff --git a/src/vs/monaco.d.ts b/src/vs/monaco.d.ts
+index d63181ad..31cbcb4c 100644
+--- a/src/vs/monaco.d.ts
++++ b/src/vs/monaco.d.ts
+@@ -3736,6 +3736,11 @@ declare namespace monaco.editor {
+ 		 * Defaults to true.
+ 		 */
+ 		doubleClickSelectsBlock?: boolean;
++		/**
++		 * Controls whether lines containing RTL text are rendered with RTL direction automatically.
++		 * Defaults to false.
++		 */
++		rtlAutoDetect?: boolean;
+ 		/**
+ 		 * Controls if the editor should allow to move selections via drag and drop.
+ 		 * Defaults to false.
+@@ -5272,7 +5277,8 @@ declare namespace monaco.editor {
+ 		effectiveAllowVariableFonts = 173,
+ 		doubleClickSelectsBlock = 174,
+ 		fullwidthCharacterWidth = 175,
+-		effectiveFullwidthCharacterWidth = 176
++		effectiveFullwidthCharacterWidth = 176,
++		rtlAutoDetect = 177
+ 	}
+ 
+ 	export const EditorOptions: {
+@@ -5446,6 +5452,7 @@ declare namespace monaco.editor {
+ 		defaultColorDecorators: IEditorOption<EditorOption.defaultColorDecorators, 'auto' | 'always' | 'never'>;
+ 		pixelRatio: IEditorOption<EditorOption.pixelRatio, number>;
+ 		tabFocusMode: IEditorOption<EditorOption.tabFocusMode, boolean>;
++		rtlAutoDetect: IEditorOption<EditorOption.rtlAutoDetect, boolean>;
+ 		layoutInfo: IEditorOption<EditorOption.layoutInfo, EditorLayoutInfo>;
+ 		wrappingInfo: IEditorOption<EditorOption.wrappingInfo, EditorWrappingInfo>;
+ 		wrappingIndent: IEditorOption<EditorOption.wrappingIndent, WrappingIndent>;

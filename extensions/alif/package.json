@@ -1,0 +1,141 @@
+{
+  "name": "aliflang",
+  "displayName": "الف",
+  "description": "إضافة لغة الف: تلوين، إكمال، تنسيق، تشخيصات، وتحويل اتجاه النص للعربية. نسخة الويب.",
+  "publisher": "skepr",
+  "version": "0.6.7",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/iskepr/AlifExtension.git"
+  },
+  "icon": "imgs/AlifLogo.png",
+  "browser": "./src/web.js",
+  "engines": {
+    "vscode": "^1.50.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets",
+    "Formatters",
+    "Themes"
+  ],
+  "keywords": [
+    "alif",
+    "aliflang",
+    "الف",
+    "arabic",
+    "ar",
+    "arabic programming language",
+    "rtl"
+  ],
+  "activationEvents": [
+    "onLanguage:alif",
+    "onCommand:alif.runCode",
+    "onCommand:alif.openSample",
+    "onCommand:rtl-alif.rtl"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "alif.runCode",
+        "title": "تشغيل الف",
+        "icon": "$(run)"
+      },
+      {
+        "command": "rtl-alif.rtl",
+        "title": "من اليمين لليسار",
+        "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "alif.openSample",
+        "title": "الف: افتح مثال"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "alif",
+        "label": "Alif Icons",
+        "path": "./src/fileIcons.json"
+      }
+    ],
+    "themes": [
+      {
+        "label": "ثيم الف الليلي",
+        "uiTheme": "vs-dark",
+        "path": "./src/themes/AlifDark.json"
+      }
+    ],
+    "languages": [
+      {
+        "id": "alif",
+        "aliases": [
+          "Alif",
+          "aliflib",
+          "الف"
+        ],
+        "extensions": [
+          ".alif",
+          ".aliflib",
+          ".الف"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "alif",
+        "scopeName": "source.alif",
+        "path": "./src/syntaxes/alif.tmLanguage.json"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "alif.runCode",
+        "key": "alt+shift+r",
+        "mac": "alt+shift+r",
+        "when": "editorLangId == alif"
+      },
+      {
+        "command": "alif.openSample",
+        "key": "alt+shift+a",
+        "mac": "alt+shift+a"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "alif.runCode",
+          "when": "editorLangId == alif",
+          "group": "0_run"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "alif.runCode",
+          "when": "editorLangId == alif",
+          "group": "0_run"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "rtl-alif.rtl",
+          "when": "editorLangId == alif",
+          "group": "0_alif"
+        }
+      ]
+    },
+    "snippets": [
+      {
+        "language": "alif",
+        "path": "./src/snippets/alif.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[alif]": {
+        "editor.minimap.enabled": false,
+        "editor.rtlAutoDetect": true
+      }
+    }
+  }
+}

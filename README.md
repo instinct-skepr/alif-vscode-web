@@ -1,0 +1,124 @@
+# الف في المتصفح — Code - OSS for the web with RTL and the Alif extension
+
+Builds Code - OSS (the open-source VS Code) for the browser, with two things added:
+
+1. **`patches/0001-rtl-autodetect.patch`** — per-line RTL detection from
+   [microsoft/vscode#311934](https://github.com/microsoft/vscode/pull/311934). A line that
+   contains Arabic is laid out right-to-left on its own; an English line next to it stays
+   left-to-right. It adds the editor setting `editor.rtlAutoDetect` (off by default; the
+   Alif extension turns it on for `.alif` files).
+2. **`extensions/alif`** — the Alif extension from
+   [iskepr/AlifExtension](https://github.com/iskepr/AlifExtension), packaged as a built-in
+   **web** extension: language, grammar, snippets, theme, icon theme, hover, completion,
+   formatter and diagnostics, plus the RTL command.
+
+GitHub Actions builds it on Microsoft's public code and publishes the static output to
+GitHub Pages. Nothing is built on anyone's laptop.
+
+## The pinned commit
+
+```
+microsoft/vscode @ 75e4978cdbc37121e6f2f75b49035c5d6b25bedc   (version 1.139.0)
+```
+
+That is the commit PR #311934 was opened against, and it is the one where the patch
+applies with no fuzz and no hand-editing. The PR's own diff is not clean anywhere else:
+against `5a0880be8` (main, 2025-12-13) five of its nine hunks fail, in the enum and in
+`monaco.d.ts`.
+
+### What was repaired in the upstream patch
+
+The PR as published does not compile. Two hunks are malformed:
+
+- `standaloneEnums.ts` adds `rtlAutoDetect = 161` while `wordWrapIndicator = 161` stays,
+  and adds a second `doubleClickSelectsBlock = 174` with no comma after it.
+- `editorOptions.ts` inserts the new member in the middle of the `EditorOption` const enum,
+  which renumbers every option after it and leaves `standaloneEnums.ts` / `monaco.d.ts`
+  (which carry explicit numbers) out of sync.
+
+This repo's patch keeps the feature and fixes the plumbing:
+
+- the enum member is appended at the end of `EditorOption`, so existing ordinals do not move;
+- `standaloneEnums.ts` and `monaco.d.ts` get `rtlAutoDetect = 177` at the end, and the
+  duplicated `doubleClickSelectsBlock` line is dropped;
+- `_getTextDirection()` and the four tests are kept as the author wrote them.
+
+`git apply --check` and `patch -p1 --dry-run` both pass against the pinned commit.
+
+## How the build works
+
+`.github/workflows/build-pages.yml` follows Microsoft's own web pipeline
+(`build/azure-pipelines/web/product-build-web.yml`):
+
+```
+node build/npm/preinstall.ts
+npm ci
+npm run gulp core-ci            # type-check (tsgo), transpile, bundle
+npm run gulp vscode-web-min-ci  # -> ../vscode-web
+```
+
+then `scripts/make-static-site.mjs` turns that folder into a site.
+
+The Alif extension is picked up automatically: the web build packages every
+`extensions/*/package.json` that has a `browser` entry (`isWebExtension()` in
+`build/lib/extensions.ts`), so the only wiring is copying the folder in before the build.
+The workflow fails early if the manifest ever loses its `browser` entry.
+
+### Why the extra script
+
+`vscode-web` has no `index.html`. It ships
+`out/vs/code/browser/workbench/workbench.html`, a template whose
+`{{WORKBENCH_WEB_CONFIGURATION}}`, `{{WORKBENCH_WEB_BASE_URL}}` and `{{...NONCE}}`
+placeholders are normally filled in per request by a Node server (`scripts/code-web.js`,
+code-server, vscode.dev). Pages serves files, so `scripts/make-static-site.mjs` renders the
+template once at build time, HTML-attribute-encodes the config the same way
+`renderWorkbenchTemplate()` in `src/vs/server/node/webClientServer.ts` does, and resolves
+the base URL against the page so the site also works under `/<repo>/`.
+
+## Moving to a newer VS Code
+
+1. Change `VSCODE_COMMIT` in the workflow.
+2. Re-apply `patches/0001-rtl-autodetect.patch` by hand; the editor code around
+   `_getTextDirection()` and the `EditorOption` enum does move. Keep the new enum member
+   last, or renumber `standaloneEnums.ts` and `monaco.d.ts` to match.
+3. If `vscode-web-min-ci` or `core-ci` no longer exist, look at
+   `build/gulpfile.vscode.web.ts` and the Azure web pipeline for their new names.
+4. `scripts/make-static-site.mjs` fails loudly if a placeholder is left unfilled, so a
+   template change shows up as a red build rather than a blank page.
+
+## Running it locally
+
+Needs Node from `.nvmrc` (24.18.0), about 10 GB of disk and a machine with more than 2 GB
+of RAM. The full sequence is the four commands above, then:
+
+```
+node scripts/make-static-site.mjs ../vscode-web site
+npx http-server site      # or any static file server
+```
+
+`./scripts/code-web` in the VS Code checkout is the developer server, and it does not use
+this repo's index.html.
+
+## What works in the browser, and what does not
+
+Works: the editor, the Alif language (colours, snippets, hover, completion, formatting,
+indent diagnostics), the Alif theme and file icons, per-line RTL via `editor.rtlAutoDetect`,
+and `الف: افتح مثال` to open a sample file.
+
+Does not work, by nature of a browser:
+
+- **Running Alif programs.** The desktop extension spawns the `alif` interpreter through
+  `child_process`. The button is still there and explains this instead of failing silently.
+- **Opening a folder.** There is no file-system provider wired up; use *Open File* (browser
+  file picker) or the sample command.
+- **Installing extensions from the Marketplace**, settings sync, terminals, remote: this
+  build has no extension gallery or sync service configured.
+
+## Layout
+
+```
+.github/workflows/build-pages.yml   build + deploy
+patches/0001-rtl-autodetect.patch   PR #311934, repaired (see above)
+extensions/alif/                    Alif extension, web build
+scripts/make-static-site.mjs        vscode-web -> Pages-ready site
+```

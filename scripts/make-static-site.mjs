@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+// Turn the `vscode-web` folder produced by `npm run gulp vscode-web-min-ci` into
+// something GitHub Pages can serve.
+//
+// The build emits `out/vs/code/browser/workbench/workbench.html`, which is a
+// template: a Node server (scripts/code-web.js, code-server, vscode.dev) fills in
+// {{WORKBENCH_WEB_CONFIGURATION}}, {{WORKBENCH_WEB_BASE_URL}} and friends on every
+// request. Pages serves static files, so this script renders that template once,
+// at build time, and writes it out as index.html.
+//
+// Everything is written relative to the page, so the site also works when Pages
+// serves it from a sub-path such as https://user.github.io/<repo>/.
+//
+// usage: node make-static-site.mjs <vscode-web dir> <output dir>
+
+import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import path from 'node:path';
+import process from 'node:process';
+
+const [src, dest] = process.argv.slice(2);
+
+if (!src || !dest) {
+	console.error('usage: make-static-site.mjs <vscode-web dir> <output dir>');
+	process.exit(1);
+}
+
+const exists = async (p) => {
+	try {
+		await stat(p);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+const workbenchHtml = path.join(src, 'out/vs/code/browser/workbench/workbench.html');
+
+if (!(await exists(workbenchHtml))) {
+	console.error(`missing ${workbenchHtml} - did the web build actually run?`);
+	process.exit(1);
+}
+
+let version = '0.0.0';
+const builtPackageJson = path.join(src, 'package.json');
+if (await exists(builtPackageJson)) {
+	version = JSON.parse(await readFile(builtPackageJson, 'utf8')).version ?? version;
+}
+
+const commit = process.env.VSCODE_COMMIT ?? '';
+
+const configuration = {
+	productConfiguration: {
+		embedderIdentifier: 'web',
+		version,
+		commit
+	},
+	enableWorkspaceTrust: true,
+	webviewEndpoint: './out/vs/workbench/contrib/webview/browser/pre/',
+	developmentOptions: { logLevel: 'Info' }
+};
+
+await mkdir(dest, { recursive: true });
+await cp(src, dest, { recursive: true });
+
+let html = await readFile(workbenchHtml, 'utf8');
+
+// These four are copied to the root of the build output by the gulp packaging
+// task, not to resources/server, so point them at where they really land.
+html = html
+	.replaceAll('{{WORKBENCH_WEB_BASE_URL}}/resources/server/favicon.ico', './favicon.ico')
+	.replaceAll('{{WORKBENCH_WEB_BASE_URL}}/resources/server/manifest.json', './manifest.json')
+	.replaceAll('{{WORKBENCH_WEB_BASE_URL}}/resources/server/code-192.png', './code-192.png')
+	.replaceAll('{{WORKBENCH_WEB_BASE_URL}}/resources/server/code-512.png', './code-512.png');
+
+// The base URL is a per-request value on a server. On Pages the workbench sits
+// at the site root, so resolve it against the page itself; this keeps working
+// under /<repo>/ as well.
+html = html.replace(', window.location.origin)', ', window.location.href)');
+
+// Same substitution the Node server does (src/vs/server/node/webClientServer.ts:
+// renderWorkbenchTemplate), including HTML attribute encoding: the workbench
+// config is JSON and goes inside a double-quoted attribute.
+const escapeAttribute = (value) => value.replace(/[&<>"']/g, (ch) => ({
+	'&': '&amp;',
+	'<': '&lt;',
+	'>': '&gt;',
+	'"': '&quot;',
+	"'": '&#39;'
+}[ch]));
+
+const values = {
+	WORKBENCH_WEB_BASE_URL: '.',
+	WORKBENCH_NLS_FALLBACK_URL: './out/nls.messages.js',
+	WORKBENCH_NLS_URL: '',
+	WORKBENCH_AUTH_SESSION: '',
+	WORKBENCH_WEB_CONFIGURATION: JSON.stringify(configuration),
+	WORKBENCH_SCRIPT_NONCE: randomBytes(16).toString('base64url')
+};
+
+html = html.replace(/\{\{([^}]+)\}\}/g, (_match, key) => escapeAttribute(values[key] ?? 'undefined'));
+
+// No translation build, so there is no non-English NLS bundle; drop the empty
+// script tag instead of leaving src="".
+html = html.replace(/\s*<script type="module" src=""><\/script>/g, '');
+
+const left = html.match(/\{\{[A-Z_]+\}\}/g);
+if (left) {
+	console.error(`placeholders left in the template: ${[...new Set(left)].join(', ')}`);
+	process.exit(1);
+}
+
+await writeFile(path.join(dest, 'index.html'), html, 'utf8');
+await writeFile(path.join(dest, '.nojekyll'), '');
+
+console.log(`index.html written for Code - OSS ${version}${commit ? ` (${commit.slice(0, 12)})` : ''}`);
+console.log(`site: ${dest}`);
