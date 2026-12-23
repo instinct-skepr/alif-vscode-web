@@ -46,6 +46,7 @@
   "activationEvents": [
     "onLanguage:alif",
     "onCommand:alif.runCode",
+    "onCommand:alif.stopRun",
     "onCommand:alif.openSample",
     "onCommand:alif.previewRtl",
     "onCommand:alif.formatDocument",
@@ -58,6 +59,12 @@
         "title": "تشغيل الملف",
         "category": "Alif",
         "icon": "$(play)"
+      },
+      {
+        "command": "alif.stopRun",
+        "title": "إيقاف التشغيل",
+        "category": "Alif",
+        "icon": "$(debug-stop)"
       },
       {
         "command": "alif.previewRtl",
@@ -91,6 +98,12 @@
         "when": "editorLangId == alif"
       },
       {
+        "command": "alif.stopRun",
+        "key": "alt+shift+s",
+        "mac": "alt+shift+s",
+        "when": "editorLangId == alif && alif.running"
+      },
+      {
         "command": "alif.previewRtl",
         "key": "alt+shift+p",
         "mac": "alt+shift+p",
@@ -107,7 +120,12 @@
         {
           "command": "alif.runCode",
           "when": "editorLangId == alif",
-          "group": "0_alif"
+          "group": "0_alif@1"
+        },
+        {
+          "command": "alif.stopRun",
+          "when": "editorLangId == alif && alif.running",
+          "group": "0_alif@2"
         }
       ],
       "editor/title": [
