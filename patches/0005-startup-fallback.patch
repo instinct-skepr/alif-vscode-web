@@ -1,0 +1,75 @@
+diff --git a/src/vs/code/browser/workbench/workbench.html b/src/vs/code/browser/workbench/workbench.html
+index f5ab37a..b364951 100644
+--- a/src/vs/code/browser/workbench/workbench.html
++++ b/src/vs/code/browser/workbench/workbench.html
+@@ -28,13 +28,14 @@
+ 		<link rel="manifest" href="{{WORKBENCH_WEB_BASE_URL}}/resources/server/manifest.json" crossorigin="use-credentials" />
+ 		<link rel="stylesheet" href="{{WORKBENCH_WEB_BASE_URL}}/out/vs/code/browser/workbench/workbench.css">
+ 
+-		<!-- Startup fallback: shown only if the scripts below never run, e.g. because a proxy,
+-			extension or content filter blocked or rewrote them. Styles are inlined and hardcoded
++		<!-- Startup fallback: shown only while the editor is still downloading. The bundle is about
++			27 MB, so a first visit on a slow connection takes a while; this says so instead of blaming
++			a proxy, and it hides itself as soon as the workbench is up. Styles are inlined and hardcoded
+ 			because no theme or workbench CSS has loaded at that point. -->
+ 		<style>
+ 			#vscode-startup-fallback {
+ 				visibility: hidden;
+-				animation: vscode-startup-fallback-reveal 0s linear 10s forwards;
++				animation: vscode-startup-fallback-reveal 0s linear 20s forwards;
+ 				position: fixed;
+ 				inset: 0;
+ 				display: flex;
+@@ -67,6 +68,21 @@
+ 				line-height: 1.5;
+ 			}
+ 
++			#vscode-startup-fallback .vscode-startup-spinner {
++				width: 22px;
++				height: 22px;
++				margin-bottom: 14px;
++				border: 2px solid currentColor;
++				border-top-color: transparent;
++				border-radius: 50%;
++				opacity: 0.7;
++				animation: vscode-startup-spin 1s linear infinite;
++			}
++
++			@keyframes vscode-startup-spin {
++				to { transform: rotate(360deg); }
++			}
++
+ 			@media (prefers-color-scheme: dark) {
+ 				#vscode-startup-fallback {
+ 					color: #cccccc;
+@@ -79,9 +95,28 @@
+ 
+ 	<body aria-label="">
+ 		<div id="vscode-startup-fallback">
+-			<h1>The editor failed to load</h1>
+-			<p>A proxy, browser extension or content filter may be blocking or modifying this page's scripts. Check the browser developer tools console for Content Security Policy errors.</p>
++			<div class="vscode-startup-spinner" aria-hidden="true"></div>
++			<h1>Loading the editor</h1>
++			<p id="vscode-startup-fallback-hint">The first visit downloads the whole editor, so it can take a moment on a slow connection. This screen goes away by itself when the editor is ready.</p>
+ 		</div>
++		<script nonce="{{WORKBENCH_SCRIPT_NONCE}}">
++			(function () {
++				const started = Date.now();
++				const fallback = document.getElementById('vscode-startup-fallback');
++				const hint = document.getElementById('vscode-startup-fallback-hint');
++				const slowHint = 'Still loading. The editor is a large download and this can take a minute or two on a slow connection. If it stays like this, reload the page.';
++				const tick = setInterval(function () {
++					if (document.querySelector('.monaco-workbench')) {
++						fallback.style.display = 'none';
++						clearInterval(tick);
++						return;
++					}
++					if (Date.now() - started >= 45000 && hint) {
++						hint.textContent = slowHint;
++					}
++				}, 1000);
++			})();
++		</script>
+ 	</body>
+ 
+ 	<!-- Startup (do not modify order of script tags!) -->
