@@ -17,6 +17,10 @@ import { cp, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+// the repository root, wherever this script is run from
+const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 const [src, dest] = process.argv.slice(2);
 
@@ -64,6 +68,21 @@ const configuration = {
 
 await mkdir(dest, { recursive: true });
 await cp(src, dest, { recursive: true });
+
+// The app identity. These are generated from branding/taif-icon-256.png at the sizes the
+// page and manifest.json ask for, and they replace the stock Code - OSS icons.
+for (const [from, to] of [
+	['branding/favicon.ico', 'favicon.ico'],
+	['branding/code-192.png', 'code-192.png'],
+	['branding/code-512.png', 'code-512.png']
+]) {
+	const source = path.join(repoRoot, from);
+	if (!(await exists(source))) {
+		console.error(`missing ${from} - regenerate the icons from branding/taif-icon-256.png`);
+		process.exit(1);
+	}
+	await cp(source, path.join(dest, to));
+}
 
 // The page is blank, not broken, when these are missing, so check them here.
 // workbench.js/workbench.css come from the browser shell entry that
