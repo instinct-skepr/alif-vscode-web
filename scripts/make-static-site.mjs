@@ -55,7 +55,9 @@ const configuration = {
 		version,
 		commit
 	},
-	enableWorkspaceTrust: true,
+	// No trust prompt: the only workspace this page opens is the browser one it
+	// creates itself, so asking the user to trust it would just be a click.
+	enableWorkspaceTrust: false,
 	webviewEndpoint: './out/vs/workbench/contrib/webview/browser/pre/',
 	developmentOptions: { logLevel: 'Info' }
 };
