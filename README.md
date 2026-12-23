@@ -1,6 +1,6 @@
 # الف في المتصفح — Code - OSS for the web with RTL and the Alif extension
 
-Builds Code - OSS (the open-source VS Code) for the browser, with two things added:
+Builds Code - OSS (the open-source VS Code) for the browser, with these additions:
 
 1. **`patches/0001-rtl-autodetect.patch`** — per-line RTL detection from
    [microsoft/vscode#311934](https://github.com/microsoft/vscode/pull/311934). A line that
@@ -18,6 +18,10 @@ Builds Code - OSS (the open-source VS Code) for the browser, with two things add
    formatter and diagnostics, plus the RTL command. It is one CommonJS file, because the
    browser extension host loads the entry with `new Function(...)` and a `require` that only
    knows `vscode` — no relative requires, no ES modules. See `extensions/alif/README.md`.
+4. **`patches/0003-browser-workspace-folder.patch`** — a writable workspace that lives in the
+   browser. It registers an IndexedDB file system (`alif-fs:`) and opens `alif-fs:/alif` as
+   the workspace folder on load, so the page starts with a folder open and *New File*,
+   save and reload all work with no remote and no server.
 
 GitHub Actions builds it on Microsoft's public code and publishes the static output to
 GitHub Pages. Nothing is built on anyone's laptop.
@@ -112,12 +116,19 @@ Works: the editor, the Alif language (colours, snippets, hover, completion, form
 indent diagnostics), the Alif theme and file icons, per-line RTL via `editor.rtlAutoDetect`,
 and `الف: افتح مثال` to open a sample file.
 
+It also opens with a workspace folder ready, so files can be created and saved:
+
+- The folder is `alif` in the explorer, backed by the browser's IndexedDB. The first time the
+  page opens it holds one example file (`example.alif`).
+- A new file goes in that folder and stays there after a reload, a tab close, or a browser
+  restart, on the same browser profile. Nothing is uploaded anywhere.
+- The folder is per browser profile: clearing the site's data, or another browser or another
+  device, starts empty. There is no sync between them.
+
 Does not work, by nature of a browser:
 
 - **Running Alif programs.** The desktop extension spawns the `alif` interpreter through
   `child_process`. The button is still there and explains this instead of failing silently.
-- **Opening a folder.** There is no file-system provider wired up; use *Open File* (browser
-  file picker) or the sample command.
 - **Installing extensions from the Marketplace**, settings sync, terminals, remote: this
   build has no extension gallery or sync service configured.
 
@@ -127,6 +138,7 @@ Does not work, by nature of a browser:
 .github/workflows/build-pages.yml                build + deploy
 patches/0001-rtl-autodetect.patch                PR #311934, repaired (see above)
 patches/0002-web-workbench-shell-entry.patch     makes the web target emit the browser shell
+patches/0003-browser-workspace-folder.patch      IndexedDB workspace folder so files can be saved
 extensions/alif/                                 Alif extension, web build
 scripts/make-static-site.mjs                     vscode-web -> Pages-ready site
 ```
