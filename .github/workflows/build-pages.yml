@@ -180,6 +180,11 @@ jobs:
         working-directory: vscode
         run: npm run gulp vscode-linux-x64-min
 
+      - name: Use the app icon
+        run: |
+          cp branding/code-512.png VSCode-linux-x64/resources/app/resources/linux/code.png
+          cmp branding/code-512.png VSCode-linux-x64/resources/app/resources/linux/code.png
+
       - name: Smoke test the app
         run: |
           set -x
@@ -200,14 +205,122 @@ jobs:
           path: VSCode-linux-x64.tar.gz
           retention-days: 7
 
-      - name: Publish the release
+  # ويندوز: نفس الحاجة بس على رانر ويندوز، والنتيجة zip يتفك ويتشغل (مش setup.exe).
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force C:\hostedtoolcache\windows\Java_*, C:\Android -ErrorAction SilentlyContinue
+          Get-PSDrive C | Select-Object Used,Free
+
+      - name: Checkout VS Code at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.VSCODE_REPO }}
+          ref: ${{ env.VSCODE_COMMIT }}
+          path: vscode
+          fetch-depth: 1
+
+      - name: Apply the patches
+        working-directory: vscode
+        run: |
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "applying $(basename "$patch")"
+            git apply --verbose "$patch"
+          done
+
+      - name: Add the Alif extension as a built-in extension
+        run: |
+          cp -r extensions/alif vscode/extensions/alif
+          node -e '
+            const manifest = require("./vscode/extensions/alif/package.json");
+            if (!manifest.main) { throw new Error("alif: no main entry, the desktop build would skip it"); }
+            console.log("alif", manifest.publisher + "." + manifest.name, "->", manifest.main);
+          '
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: vscode/.nvmrc
+
+      - name: Install npm dependencies (with Electron)
+        working-directory: vscode
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node build/npm/preinstall.ts
+          npm ci --no-audit --no-fund
+
+      - name: Use the app icon
+        run: |
+          # قبل البيلد، عشان الأيقونة تدخل في Code.exe نفسه
+          cp branding/code.ico vscode/resources/win32/code.ico
+          ls -la vscode/resources/win32/
+
+      - name: Build the Windows x64 app
+        working-directory: vscode
+        run: npm run gulp vscode-win32-x64-min
+
+      - name: Smoke test the app
+        run: |
+          set -x
+          test -f VSCode-win32-x64/Code.exe
+          ./VSCode-win32-x64/bin/code.cmd --version
+          ./VSCode-win32-x64/bin/code.cmd --list-extensions --show-versions | tee extensions.txt
+          grep -i "skepr.aliflang" extensions.txt
+          grep -rl "rtlAutoDetect" VSCode-win32-x64/resources/app/out | head -3
+          grep -rl "rtlGutter" VSCode-win32-x64/resources/app/out | head -3
+
+      - name: Package the app
+        run: 7z a VSCode-win32-x64.zip ./VSCode-win32-x64 && ls -la VSCode-win32-x64.zip
+
+      - name: Upload the artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VSCode-win32-x64
+          path: VSCode-win32-x64.zip
+          retention-days: 7
+
+  # الريلز بيتعمل بس لما التلاتة ينجحوا، عشان مفيش ريلز ناقص يتنشر.
+  release:
+    needs: [build, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Pack the web build
+        run: |
+          cd artifacts/vscode-web
+          zip -qr ../alif-web.zip .
+          cd ../..
+          ls -la artifacts artifacts/*
+
+      - name: Publish one release with all three
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete linux-latest --yes --cleanup-tag || true
-          gh release create linux-latest VSCode-linux-x64.tar.gz \
-            --title "Alif for Linux (x64)" \
-            --notes "Code - OSS 1.139.0 for Linux x64 with the Alif extension, per-line RTL and the gutter on the right. Unpack and run ./VSCode-linux-x64/code. Built from ${{ github.sha }}."
+          gh release delete alif-latest --yes --cleanup-tag || true
+          gh release create alif-latest \
+            artifacts/alif-web.zip \
+            artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
+            artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
+            --title "Alif - web, Linux, Windows" \
+            --notes "Code - OSS 1.139.0 with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code. Windows: unzip and run Code.exe, it is a portable build, not a setup.exe. Built from ${{ github.sha }}."
 
   deploy:
     needs: build
