@@ -190,6 +190,23 @@ scan runs once when typing stops. Word completion re-read the whole document for
 completion request (10 reads for 10 requests on a 1200-line file, 7.2 ms); it now caches by
 document version (1 read, 4.4 ms).
 
+## The glass layer
+
+The glass itself is VS Code's own: `workbench.experimental.modernUI` is turned on in
+`extensions/alif/app.defaults.json`, which gives floating side bars and panel as cards with rounded
+corners and gaps, a blurred background behind menus and the command palette, and the pill or
+connected tab style. Its frosted-glass sub-settings stay at their defaults, including
+`workbench.reduceTransparency`, which the OS accessibility setting also drives.
+
+`styles/glass.css` is only the background treatment on top of that: the dark gradient behind the
+workbench and an opaque editor and terminal so code stays readable. It deliberately does not blur
+or set panel colours, so nothing is done twice. If upstream removes the experimental flag, the
+stylesheet is what is left and the UI simply goes back to solid panels.
+
+Where the stylesheet goes:
+- **Web**: `scripts/make-static-site.mjs` inlines it into `index.html` before writing it.
+- **Desktop**: the Linux and Windows jobs append it to `workbench.desktop.main.css` before packaging.
+
 ## What works in the browser, and what does not
 
 Works: the editor, the Alif language (colours, snippets, hover, completion, formatting,
