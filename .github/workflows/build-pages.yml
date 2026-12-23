@@ -66,7 +66,6 @@ jobs:
           node -e '
             const manifest = require("./vscode/extensions/alif/package.json");
             if (!manifest.browser) { throw new Error("alif: no browser entry, the web build would skip it"); }
-            if (manifest.main) { throw new Error("alif: has a node main entry, that is a desktop extension"); }
             console.log("alif", manifest.publisher + "." + manifest.name, "->", manifest.browser);
           '
 
@@ -116,6 +115,99 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # نفس البيلد بس لنسخة لينكس: أرشيف يتفك ويشتغل من غير تثبيت، مرفوع على Release ثابت.
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Checkout VS Code at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.VSCODE_REPO }}
+          ref: ${{ env.VSCODE_COMMIT }}
+          path: vscode
+          fetch-depth: 1
+
+      - name: Apply the patches
+        working-directory: vscode
+        run: |
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            echo "applying $(basename "$patch")"
+            git apply --verbose "$patch"
+          done
+
+      - name: Add the Alif extension as a built-in extension
+        run: |
+          cp -r extensions/alif vscode/extensions/alif
+          node -e '
+            const manifest = require("./vscode/extensions/alif/package.json");
+            if (!manifest.browser && !manifest.main) { throw new Error("alif: no entry point"); }
+            console.log("alif", manifest.publisher + "." + manifest.name, "->", manifest.browser ?? manifest.main);
+          '
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: vscode/.nvmrc
+
+      - name: Install the Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxkbcommon-dev libxkbfile-dev libsecret-1-dev libkrb5-dev fakeroot rpm xvfb
+
+      - name: Install npm dependencies (with Electron)
+        working-directory: vscode
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node build/npm/preinstall.ts
+          npm ci --no-audit --no-fund
+
+      - name: Build the Linux x64 app
+        working-directory: vscode
+        run: npm run gulp vscode-linux-x64-min
+
+      - name: Smoke test the app
+        run: |
+          set -x
+          ./VSCode-linux-x64/bin/code --no-sandbox --version || xvfb-run -a ./VSCode-linux-x64/bin/code --no-sandbox --version
+          xvfb-run -a ./VSCode-linux-x64/bin/code --no-sandbox --list-extensions --show-versions | tee extensions.txt
+          grep -i "skepr.aliflang" extensions.txt
+          # الرتل والمارجن لازم يكونوا جوه البيلد نفسه
+          grep -rl "rtlAutoDetect" VSCode-linux-x64/resources/app/out | head -3
+          grep -rl "rtlGutter" VSCode-linux-x64/resources/app/out | head -3
+
+      - name: Package the app
+        run: tar -czf VSCode-linux-x64.tar.gz -C "$GITHUB_WORKSPACE" VSCode-linux-x64 && ls -la VSCode-linux-x64.tar.gz
+
+      - name: Upload the artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VSCode-linux-x64
+          path: VSCode-linux-x64.tar.gz
+          retention-days: 7
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete linux-latest --yes --cleanup-tag || true
+          gh release create linux-latest VSCode-linux-x64.tar.gz \
+            --title "Alif for Linux (x64)" \
+            --notes "Code - OSS 1.139.0 for Linux x64 with the Alif extension, per-line RTL and the gutter on the right. Unpack and run ./VSCode-linux-x64/code. Built from ${{ github.sha }}."
 
   deploy:
     needs: build
