@@ -17,11 +17,16 @@ Builds Code - OSS (the open-source VS Code) for the browser, with these addition
    **web** extension: language, grammar, snippets, theme, icon theme, hover, completion,
    formatter and diagnostics, plus the RTL command. It is one CommonJS file, because the
    browser extension host loads the entry with `new Function(...)` and a `require` that only
-   knows `vscode` — no relative requires, no ES modules. See `extensions/alif/README.md`.
+   knows `vscode` — no relative requires, no ES modules. The same file is the `main` entry,
+   so the Linux build loads it as a normal node extension. See `extensions/alif/README.md`.
 4. **`patches/0003-browser-workspace-folder.patch`** — a writable workspace that lives in the
    browser. It registers an IndexedDB file system (`alif-fs:`) and opens `alif-fs:/alif` as
    the workspace folder on load, so the page starts with a folder open and *New File*,
    save and reload all work with no remote and no server.
+5. **`patches/0004-rtl-gutter.patch`** — the gutter on the right. It adds the editor option
+   `editor.rtlGutter`: the line numbers, the folding strip and the glyph margin move to the
+   right edge, the text starts at the left, and a 12px gap separates the code from the
+   numbers. The Alif extension turns it on for `.alif` files.
 
 GitHub Actions builds it on Microsoft's public code and publishes the static output to
 GitHub Pages. Nothing is built on anyone's laptop.
@@ -114,7 +119,8 @@ this repo's index.html.
 
 Works: the editor, the Alif language (colours, snippets, hover, completion, formatting,
 indent diagnostics), the Alif theme and file icons, per-line RTL via `editor.rtlAutoDetect`,
-and `الف: افتح مثال` to open a sample file.
+line numbers on the right via `editor.rtlGutter` (both on for `.alif` files), and
+`الف: افتح مثال` to open a sample file.
 
 It also opens with a workspace folder ready, so files can be created and saved:
 
@@ -124,6 +130,12 @@ It also opens with a workspace folder ready, so files can be created and saved:
   restart, on the same browser profile. Nothing is uploaded anywhere.
 - The folder is per browser profile: clearing the site's data, or another browser or another
   device, starts empty. There is no sync between them.
+
+The editor also opens with a set of default settings (minimap off, tabs hidden, activity bar
+on top, sidebar on the right, autosave after a delay, Abyss theme, 15px text, the Alif gutter
+and RTL options). They live in `contributes.configurationDefaults` of `extensions/alif`, so
+they apply to the web build and to the Linux build alike, and any of them can be overridden
+in the user's own settings.
 
 Does not work, by nature of a browser:
 
@@ -139,6 +151,8 @@ Does not work, by nature of a browser:
 patches/0001-rtl-autodetect.patch                PR #311934, repaired (see above)
 patches/0002-web-workbench-shell-entry.patch     makes the web target emit the browser shell
 patches/0003-browser-workspace-folder.patch      IndexedDB workspace folder so files can be saved
+patches/0004-rtl-gutter.patch                    line numbers and gutter on the right
 extensions/alif/                                 Alif extension, web build
+                                                 (also carries the default settings, see below)
 scripts/make-static-site.mjs                     vscode-web -> Pages-ready site
 ```
