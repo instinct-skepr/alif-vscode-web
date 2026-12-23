@@ -33,7 +33,8 @@ Comments in code: Arabic, one line, only when the reason is not obvious from the
 | `patches/0005-startup-fallback.patch` | the "still downloading" message on the page |
 | `extensions/alif/` | the Alif extension: language, grammar, snippets, theme, icons, providers |
 | `extensions/alif/app.defaults.json` | editor chrome the app ships with, merged into the built-in copy at build time |
-| `scripts/make-static-site.mjs` | turns `vscode-web` into a Pages-ready site |
+| `scripts/make-static-site.mjs` | turns `vscode-web` into a Pages-ready site, and inlines `styles/glass.css` into it |
+| `styles/glass.css` | the glass look: blur, edges, shadows. The web page inlines it, the desktop jobs append it to `workbench.desktop.main.css` |
 | `branding/` | the app icon set |
 
 ## The extension
@@ -77,6 +78,13 @@ change to the workflow without watching one run of it.
   comment.
 - Inside the extension, work that touches the whole document goes through a debounce or a
   cache keyed on `document.version`. Nothing runs on every keystroke.
+
+## The UI language
+There is no official Arabic language pack: microsoft/vscode-loc ships 14 locales and Arabic is not
+one of them, and `MS-CEINTL.vscode-language-pack-ar` does not exist on the Marketplace or on Open
+VSIX. The workbench has no RTL layout either. Until the owner decides to maintain a pack of our own,
+the UI stays English and the Arabic is in the content: the editor, the extension strings and the
+per-line RTL. Do not claim the editor is in Arabic.
 
 ## Red lines
 - Never commit to `main` and never merge. Work on a branch, open a PR, and let the owner merge.
