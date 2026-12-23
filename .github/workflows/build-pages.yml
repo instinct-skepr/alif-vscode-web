@@ -541,21 +541,24 @@ jobs:
           VSCODE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           # مفيش حذف: الريلز القديم بيفضل موجود لحد ما الملفات الجديدة ترفع مكانه
+          NOTES="Code - OSS $VSCODE_VERSION with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code-oss. Windows: unzip and run VSCode-win32-x64\\code-oss.exe, it is a portable build, not a setup.exe. The Windows and Linux builds are unsigned (no signing certificate), so Windows SmartScreen will warn the first time he runs it. Built from $GITHUB_SHA."
           if gh release view alif-latest > /dev/null 2>&1; then
             gh release upload alif-latest \
               artifacts/alif-web.zip \
               artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
               artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
               --clobber
+            # العنوان والملاحظات الاتنين بيتبعوا الـ commit اللي اتبنى منه الريلز
             gh release edit alif-latest \
-              --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)"
+              --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)" \
+              --notes "$NOTES"
           else
           gh release create alif-latest \
             artifacts/alif-web.zip \
             artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
             artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
             --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)" \
-            --notes "Code - OSS $VSCODE_VERSION with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code-oss. Windows: unzip and run VSCode-win32-x64\\code-oss.exe, it is a portable build, not a setup.exe. The Windows and Linux builds are unsigned (no signing certificate), so Windows SmartScreen will warn the first time he runs it. Built from ${{ github.sha }}."
+            --notes "$NOTES"
           fi
           echo "release: $(gh release view alif-latest --json url --jq .url)"
           gh release view alif-latest --json assets --jq '.assets[] | "\(.name) \(.size) bytes"'
