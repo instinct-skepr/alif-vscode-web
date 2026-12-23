@@ -1,3 +1,16 @@
+diff --git a/src/vs/editor/browser/config/editorConfiguration.ts b/src/vs/editor/browser/config/editorConfiguration.ts
+index baeaef2..420e721 100644
+--- a/src/vs/editor/browser/config/editorConfiguration.ts
++++ b/src/vs/editor/browser/config/editorConfiguration.ts
+@@ -136,6 +136,8 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
+ 			emptySelectionClipboard: partialEnv.emptySelectionClipboard,
+ 			pixelRatio: partialEnv.pixelRatio,
+ 			tabFocusMode: this._validatedOptions.get(EditorOption.tabFocusMode) || TabFocus.getTabFocusMode(),
++			// الف: المارجن على اليمين لو الإعداد مفتوح
++			rtlGutter: this._validatedOptions.get(EditorOption.rtlGutter),
+ 			inputMode: InputMode.getInputMode(),
+ 			accessibilitySupport: partialEnv.accessibilitySupport,
+ 			glyphMarginDecorationLaneCount: this._glyphMarginDecorationLaneCount,
 diff --git a/src/vs/editor/browser/controller/mouseTarget.ts b/src/vs/editor/browser/controller/mouseTarget.ts
 index 92389e8..4a13f1d 100644
 --- a/src/vs/editor/browser/controller/mouseTarget.ts
@@ -140,7 +153,7 @@ index 2edbe48..32598fb 100644
  		this._glyphMarginBackgroundDomNode.setLeft(this._glyphMarginLeft);
  		this._glyphMarginBackgroundDomNode.setWidth(this._glyphMarginWidth);
 diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
-index 7a0cf16..763cf0c 100644
+index 7a0cf16..0de6a46 100644
 --- a/src/vs/editor/common/config/editorOptions.ts
 +++ b/src/vs/editor/common/config/editorOptions.ts
 @@ -593,6 +593,11 @@ export interface IEditorOptions {
@@ -155,7 +168,20 @@ index 7a0cf16..763cf0c 100644
  	/**
  	 * Controls if the editor should allow to move selections via drag and drop.
  	 * Defaults to false.
-@@ -2798,6 +2803,11 @@ export interface IMinimapLayoutInput {
+@@ -2751,6 +2756,12 @@ export interface EditorLayoutInfoComputerEnv {
+ 	readonly maxDigitWidth: number;
+ 	readonly pixelRatio: number;
+ 	readonly glyphMarginDecorationLaneCount: number;
++	/**
++	 * Whether the line numbers and the margin are drawn on the right side of the editor.
++	 * Comes from the editor configuration because a computed option cannot read an option
++	 * that is registered after it.
++	 */
++	readonly rtlGutter?: boolean;
+ }
+ 
+ /**
+@@ -2798,6 +2809,11 @@ export interface IMinimapLayoutInput {
  	readonly isViewportWrapping: boolean;
  }
  
@@ -167,15 +193,25 @@ index 7a0cf16..763cf0c 100644
  /**
   * @internal
   */
-@@ -3094,6 +3104,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -2856,7 +2872,8 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+ 			typicalHalfwidthCharacterWidth: env.fontInfo.typicalHalfwidthCharacterWidth,
+ 			maxDigitWidth: env.fontInfo.maxDigitWidth,
+ 			pixelRatio: env.pixelRatio,
+-			glyphMarginDecorationLaneCount: env.glyphMarginDecorationLaneCount
++			glyphMarginDecorationLaneCount: env.glyphMarginDecorationLaneCount,
++			rtlGutter: env.rtlGutter
+ 		});
+ 	}
+ 
+@@ -3094,6 +3111,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  		const scrollBeyondLastLine = options.get(EditorOption.scrollBeyondLastLine);
  		const padding = options.get(EditorOption.padding);
  		const minimap = options.get(EditorOption.minimap);
-+		const rtlGutter = options.get(EditorOption.rtlGutter);
++		const rtlGutter = env.rtlGutter === true;
  
  		const scrollbar = options.get(EditorOption.scrollbar);
  		const verticalScrollbarWidth = scrollbar.verticalScrollbarSize;
-@@ -3157,6 +3168,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3157,6 +3175,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			isViewportWrapping: isViewportWrapping,
  		}, env.memory || new ComputeOptionsMemory());
  
@@ -187,7 +223,7 @@ index 7a0cf16..763cf0c 100644
  		if (minimapLayout.renderMinimap !== RenderMinimap.None && minimapLayout.minimapLeft === 0) {
  			// the minimap is rendered to the left, so move everything to the right
  			glyphMarginLeft += minimapLayout.minimapWidth;
-@@ -3164,7 +3180,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3164,7 +3187,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			decorationsLeft += minimapLayout.minimapWidth;
  			contentLeft += minimapLayout.minimapWidth;
  		}
@@ -196,7 +232,7 @@ index 7a0cf16..763cf0c 100644
  
  		// (leaving 2px for the cursor to have space after the last character)
  		const viewportColumn = Math.max(1, Math.floor((contentWidth - verticalScrollbarWidth - 2) / typicalHalfwidthCharacterWidth));
-@@ -6210,7 +6226,8 @@ export const enum EditorOption {
+@@ -6210,7 +6233,8 @@ export const enum EditorOption {
  	// Must come after `fullwidthCharacterWidth`, which it is computed from.
  	effectiveFullwidthCharacterWidth,
  	// Appended last so existing ordinals (and standaloneEnums.ts / monaco.d.ts) stay stable.
@@ -206,7 +242,7 @@ index 7a0cf16..763cf0c 100644
  }
  
  /** @internal */
-@@ -7153,6 +7170,12 @@ export const EditorOptions = {
+@@ -7153,6 +7177,12 @@ export const EditorOptions = {
  			description: nls.localize('rtlAutoDetect', "Controls whether lines containing RTL text are rendered with RTL direction automatically.")
  		}
  	)),
