@@ -19,6 +19,10 @@ Builds Code - OSS (the open-source VS Code) for the browser, with these addition
    browser extension host loads the entry with `new Function(...)` and a `require` that only
    knows `vscode` — no relative requires, no ES modules. The same file is the `main` entry,
    so the Linux build loads it as a normal node extension. See `extensions/alif/README.md`.
+   The editor chrome the app opens with (no tabs, the activity bar on top, the sidebar on the
+   right, Abyss, autosave) lives in `extensions/alif/app.defaults.json` and the workflow merges
+   it into the built-in copy. It is not in the extension's manifest, because the same extension
+   is published on its own and must not rearrange a stranger's editor.
 4. **`patches/0003-browser-workspace-folder.patch`** — a writable workspace that lives in the
    browser. It registers an IndexedDB file system (`alif-fs:`) and opens `alif-fs:/alif` as
    the workspace folder on load, so the page starts with a folder open and *New File*,
@@ -27,6 +31,10 @@ Builds Code - OSS (the open-source VS Code) for the browser, with these addition
    `editor.rtlGutter`: the line numbers, the folding strip and the glyph margin move to the
    right edge, the text starts at the left, and the code runs right up to the numbers with no
    extra gap between them. The Alif extension turns it on for `.alif` files.
+6. **`patches/0005-startup-fallback.patch`** — the message the page shows while it is still
+   downloading. It used to blame a proxy or a content filter; it now says the editor is
+   loading, and it waits 20 seconds instead of 10 before showing, because the bundle is 27 MB
+   and a first visit on a slow connection honestly takes that long.
 
 GitHub Actions builds it on Microsoft's public code, publishes the static output to GitHub
 Pages, and builds the Linux x64 and Windows x64 apps. One release with a fixed tag,
@@ -55,7 +63,8 @@ Nothing is built on anyone's laptop.
 The icon comes from `branding/taif-icon-256.png`: `scripts/make-static-site.mjs` copies the
 favicon and the 192/512 icons into the site, the Linux job copies the 512 one over the
 packaged app's window icon, and the Windows job copies `branding/code.ico` over the icon the
-exe is built with. `branding/taif-*.png` are the same mark at the other sizes.
+exe is built with. `branding/taif-icon-256.png` is the source of the whole set; the other sizes are generated
+from it, so only the sizes the build actually copies are kept.
 
 ## Which VS Code it builds
 
@@ -147,6 +156,40 @@ npx http-server site      # or any static file server
 `./scripts/code-web` in the VS Code checkout is the developer server, and it does not use
 this repo's index.html.
 
+## What the build weighs
+
+Measured on the artifact of the 1.151.1 build (`alif-web.zip` from the `alif-latest` release),
+before and after the "Trim the web build" step that runs in the web job:
+
+| | before | after |
+| --- | --- | --- |
+| the artifact | 238.4 MB in 1744 files | 89.1 MB in 1293 files |
+| what a first visit downloads | 30.9 MB raw: `workbench.js` 26.8 MB, `workbench.css` 2.4 MB, `nls.messages.js` 1.7 MB | the same three files |
+
+The artifact numbers are measured, not estimated: the trim was applied to the shipped archive
+and both sides counted. What the trim removes, measured from that same archive:
+
+| removed | size |
+| --- | --- |
+| `out/vs/workbench/workbench.web.main.internal.js` and `.css`, a second copy of the bundle the page never loads | 27.8 MB |
+| `out/vs/sessions`, a separate entry point that nothing in the page links to | 47.0 MB |
+| seven language servers (TypeScript, HTML, CSS, Markdown, Mermaid, math, LaTeX); their grammars stay | 61.7 MB |
+| `out/nls.*.json`, build-time files, the page loads `nls.messages.js` | 5.9 MB |
+
+**The 3 seconds to first paint does not change**, and this section should not be read as if it
+did. That time is `workbench.js`: 26.8 MB of upstream VS Code, 7.0 MB gzipped, parsed and
+executed on every cold visit. None of the removed files is on that path. Cutting it would mean
+splitting the workbench entry (an upstream change) or serving brotli (GitHub Pages serves gzip
+and takes no headers), and `patches/0005` now tells the visitor the page is still loading
+instead of leaving them looking at nothing.
+
+Inside the extension, the cost that did change is per keystroke, measured on a 1000-line file:
+diagnostics used to scan the whole document on every change (10 scans and 10 full document
+reads for 10 edits, 0.47 ms each); now the change handler schedules and costs 0.01 ms, and the
+scan runs once when typing stops. Word completion re-read the whole document for every
+completion request (10 reads for 10 requests on a 1200-line file, 7.2 ms); it now caches by
+document version (1 read, 4.4 ms).
+
 ## What works in the browser, and what does not
 
 Works: the editor, the Alif language (colours, snippets, hover, completion, formatting,
@@ -184,8 +227,9 @@ patches/0001-rtl-autodetect.patch                PR #311934, repaired (see above
 patches/0002-web-workbench-shell-entry.patch     makes the web target emit the browser shell
 patches/0003-browser-workspace-folder.patch      IndexedDB workspace folder so files can be saved
 patches/0004-rtl-gutter.patch                    line numbers and gutter on the right
-extensions/alif/                                 Alif extension, web build
-                                                 (also carries the default settings, see below)
+patches/0005-startup-fallback.patch              the "still downloading" message on the page
+extensions/alif/                                 Alif extension, web and desktop build
+extensions/alif/app.defaults.json                the editor chrome the app opens with
 scripts/make-static-site.mjs                     vscode-web -> Pages-ready site
 branding/                                        the app icon, generated from taif-icon-256.png
 ```
