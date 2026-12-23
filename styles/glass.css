@@ -1,0 +1,19 @@
+/* خلفية بس: الزجاج والبلور بقوا من وضع modernUI بتاع المحرر نفسه،
+   فالملف ده مابيعملش نفس الشغل تاني. لو الفلاج التجريبي اتشال من فوق،
+   الخلفية تفضل موجودة والواجهة بترجع صلبة من غير ما تبوظ. */
+
+body {
+	background:
+		radial-gradient(1100px 700px at 10% -10%, rgba(58, 48, 96, 0.45) 0%, rgba(58, 48, 96, 0) 60%),
+		radial-gradient(900px 700px at 92% 108%, rgba(20, 62, 74, 0.38) 0%, rgba(20, 62, 74, 0) 58%),
+		linear-gradient(160deg, #0c0c11 0%, #08080b 100%);
+	background-attachment: fixed;
+}
+
+/* المحرر والطرفية معتمين مهما كان الوضع، عشان الكود يفضل مقروء */
+.monaco-workbench .part.editor > .content,
+.monaco-workbench .part.editor > .content .monaco-editor-background,
+.monaco-workbench .part.panel .pane-body,
+.monaco-workbench .part.panel .xterm-viewport {
+	background-color: #101018 !important;
+}
