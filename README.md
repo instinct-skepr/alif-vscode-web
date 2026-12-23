@@ -39,6 +39,17 @@ succeed:
 | `VSCode-linux-x64.tar.gz` | untar, then `./VSCode-linux-x64/code` |
 | `VSCode-win32-x64.zip` | unzip, then `Code.exe`. A portable build, not a setup.exe |
 
+The scheduled run resolves stable every morning and skips the build when neither our code nor
+VS Code has moved since the last green run. The release is never deleted first: the assets of
+the last good build are only replaced once a new build has succeeded, so a failed run leaves
+the previous release in place.
+
+Workspace trust is switched off in the web build only, by `scripts/make-static-site.mjs`, which
+writes the web page's configuration. That is the flag the browser workbench reads
+(`IWorkbenchConstructionOptions.enableWorkspaceTrust`); the desktop app is not built from that
+page and never sees it, so it keeps asking before it trusts a folder. The web app can only ever
+open the folder it creates itself in the browser.
+
 Nothing is built on anyone's laptop.
 
 The icon comes from `branding/taif-icon-256.png`: `scripts/make-static-site.mjs` copies the
@@ -46,16 +57,20 @@ favicon and the 192/512 icons into the site, the Linux job copies the 512 one ov
 packaged app's window icon, and the Windows job copies `branding/code.ico` over the icon the
 exe is built with. `branding/taif-*.png` are the same mark at the other sizes.
 
-## The pinned commit
+## Which VS Code it builds
 
-```
-microsoft/vscode @ 75e4978cdbc37121e6f2f75b49035c5d6b25bedc   (version 1.139.0)
-```
+Nothing is pinned. The `resolve` job asks Microsoft's own stable update endpoint
+(`https://update.code.visualstudio.com/api/update/linux-x64/stable/latest`) for the current
+stable version and its commit, and the web, Linux and Windows jobs all build that commit. The
+build that was current when this was written is 1.151.1,
+`5333c1dd678257d8b3d71cbd683e0923ad2d3d0d`.
 
-That is the commit PR #311934 was opened against, and it is the one where the patch
-applies with no fuzz and no hand-editing. The PR's own diff is not clean anywhere else:
-against `5a0880be8` (main, 2025-12-13) five of its nine hunks fail, in the enum and in
-`monaco.d.ts`.
+The trade is real: the editor code these patches touch moves with every release, so a new
+stable can break a patch without warning. The patch step is therefore strict. Each patch is
+applied on its own and a failure stops the job with an error naming the patch, the file and
+the hunk, instead of building an editor with the patch missing. `.github/workflows/check-upstream.yml`
+runs the same check every morning against whatever stable is current, so a break shows up
+there before he hits it.
 
 ### What was repaired in the upstream patch
 
@@ -70,11 +85,12 @@ The PR as published does not compile. Two hunks are malformed:
 This repo's patch keeps the feature and fixes the plumbing:
 
 - the enum member is appended at the end of `EditorOption`, so existing ordinals do not move;
-- `standaloneEnums.ts` and `monaco.d.ts` get `rtlAutoDetect = 177` at the end, and the
-  duplicated `doubleClickSelectsBlock` line is dropped;
+- `standaloneEnums.ts` and `monaco.d.ts` get the new member at the end (`rtlAutoDetect = 180`
+  on 1.151.1, with `rtlGutter = 181` added by patch 0004), and the duplicated
+  `doubleClickSelectsBlock` line is dropped;
 - `_getTextDirection()` and the four tests are kept as the author wrote them.
 
-`git apply --check` and `patch -p1 --dry-run` both pass against the pinned commit.
+All four patches apply in order to 1.151.1 with no fuzz.
 
 ## How the build works
 
@@ -108,10 +124,11 @@ the base URL against the page so the site also works under `/<repo>/`.
 
 ## Moving to a newer VS Code
 
-1. Change `VSCODE_COMMIT` in the workflow.
-2. Re-apply `patches/0001-rtl-autodetect.patch` by hand; the editor code around
-   `_getTextDirection()` and the `EditorOption` enum does move. Keep the new enum member
-   last, or renumber `standaloneEnums.ts` and `monaco.d.ts` to match.
+1. Nothing to change in the workflow: it resolves the current stable by itself.
+2. When a patch stops applying, re-apply it by hand against the new commit; the editor code
+   around `_getTextDirection()` and the `EditorOption` enum does move. Keep the new enum
+   members last, and renumber `standaloneEnums.ts` and `monaco.d.ts` to match, then regenerate
+   the patch with `git diff` from a checkout at that commit.
 3. If `vscode-web-min-ci` or `core-ci` no longer exist, look at
    `build/gulpfile.vscode.web.ts` and the Azure web pipeline for their new names.
 4. `scripts/make-static-site.mjs` fails loudly if a placeholder is left unfilled, so a
