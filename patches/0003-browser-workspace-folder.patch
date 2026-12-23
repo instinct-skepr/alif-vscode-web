@@ -1,0 +1,76 @@
+diff --git a/src/vs/workbench/browser/web.main.ts b/src/vs/workbench/browser/web.main.ts
+index a2f0958..6fa6d6c 100644
+--- a/src/vs/workbench/browser/web.main.ts
++++ b/src/vs/workbench/browser/web.main.ts
+@@ -22,7 +22,7 @@ import { IRemoteAgentService } from '../services/remote/common/remoteAgentServic
+ import { IFileService } from '../../platform/files/common/files.js';
+ import { FileService } from '../../platform/files/common/fileService.js';
+ import { Schemas, connectionTokenCookieName } from '../../base/common/network.js';
+-import { IAnyWorkspaceIdentifier, IWorkspaceContextService, UNKNOWN_EMPTY_WINDOW_WORKSPACE, isTemporaryWorkspace, isWorkspaceIdentifier } from '../../platform/workspace/common/workspace.js';
++import { IAnyWorkspaceIdentifier, IWorkspaceContextService, isTemporaryWorkspace, isWorkspaceIdentifier } from '../../platform/workspace/common/workspace.js';
+ import { IWorkbenchConfigurationService } from '../services/configuration/common/configuration.js';
+ import { onUnexpectedError, ErrorNoTelemetry } from '../../base/common/errors.js';
+ import { setFullscreen } from '../../base/browser/browser.js';
+@@ -100,6 +100,20 @@ import { IDefaultAccountService } from '../../platform/defaultAccount/common/def
+ import { DefaultAccountService } from '../services/accounts/browser/defaultAccount.js';
+ import { AccountPolicyService, IAccountPolicyGateService } from '../services/policies/common/accountPolicyService.js';
+ 
++// الف: مجلد عمل في المتصفح محفوظ في IndexedDB، عشان الملفات تفضل موجودة بعد إعادة تحميل الصفحة
++const BROWSER_WORKSPACE_SCHEME = 'alif-fs';
++const BROWSER_WORKSPACE_STORE = 'files';
++const BROWSER_WORKSPACE_FOLDER = URI.parse(`${BROWSER_WORKSPACE_SCHEME}:/alif`);
++const BROWSER_WORKSPACE_EXAMPLE = [
++	'# مثال بلغة الف',
++	'اطبع("السلام عليكم")',
++	'',
++	'س = 5',
++	'اذا س > 3',
++	'    اطبع("س أكبر من 3")',
++	''
++].join('\n');
++
+ export interface IBrowserMainWorkbench {
+ 	startup(): IInstantiationService;
+ 	readonly onWillShutdown: Event<WillShutdownEvent>;
+@@ -559,6 +573,31 @@ export class BrowserMain extends Disposable {
+ 
+ 		// In-memory
+ 		fileService.registerProvider(Schemas.tmp, new InMemoryFileSystemProvider());
++
++		// الف: مجلد العمل بتاع المتصفح في قاعدة بيانات لوحده، عشان لو فشلت ميعطلش بيانات المستخدم
++		try {
++			const workspaceDB = await IndexedDB.create('alif-web-workspace', 1, [BROWSER_WORKSPACE_STORE]);
++			this.onWillShutdownDisposables.add(toDisposable(() => workspaceDB.close()));
++			const workspaceProvider = new IndexedDBFileSystemProvider(BROWSER_WORKSPACE_SCHEME, workspaceDB, BROWSER_WORKSPACE_STORE, false);
++			this.indexedDBFileSystemProviders.push(workspaceProvider);
++			fileService.registerProvider(BROWSER_WORKSPACE_SCHEME, workspaceProvider);
++		} catch (error) {
++			logService.error('Could not open the browser workspace database, files will not survive a reload', error);
++			fileService.registerProvider(BROWSER_WORKSPACE_SCHEME, new InMemoryFileSystemProvider());
++		}
++
++		// المجلد لازم يكون موجود قبل ما الـ workbench يقرأه
++		await fileService.createFolder(BROWSER_WORKSPACE_FOLDER).catch(error => logService.error(error));
++
++		// ملف مثال أول مرة بس
++		try {
++			const workspaceStat = await fileService.resolve(BROWSER_WORKSPACE_FOLDER);
++			if (!workspaceStat.children?.length) {
++				await fileService.createFile(URI.joinPath(BROWSER_WORKSPACE_FOLDER, 'example.alif'), VSBuffer.fromString(BROWSER_WORKSPACE_EXAMPLE));
++			}
++		} catch (error) {
++			logService.error(error);
++		}
+ 	}
+ 
+ 	private registerDeveloperActions(provider: IndexedDBFileSystemProvider): void {
+@@ -676,7 +715,7 @@ export class BrowserMain extends Disposable {
+ 			return getSingleFolderWorkspaceIdentifier(workspace.folderUri);
+ 		}
+ 
+-		// Empty window workspace
+-		return UNKNOWN_EMPTY_WINDOW_WORKSPACE;
++		// الف: من غير workspace مفتوح، افتح مجلد المتصفح عشان New File يشتغل من أول لحظة
++		return getSingleFolderWorkspaceIdentifier(BROWSER_WORKSPACE_FOLDER);
+ 	}
+ }

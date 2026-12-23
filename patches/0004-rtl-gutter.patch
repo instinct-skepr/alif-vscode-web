@@ -1,0 +1,269 @@
+diff --git a/src/vs/editor/browser/controller/mouseTarget.ts b/src/vs/editor/browser/controller/mouseTarget.ts
+index 98694f0..e66fdf7 100644
+--- a/src/vs/editor/browser/controller/mouseTarget.ts
++++ b/src/vs/editor/browser/controller/mouseTarget.ts
+@@ -238,6 +238,7 @@ export class HitTestContext {
+ 
+ 	public readonly viewModel: IViewModel;
+ 	public readonly layoutInfo: EditorLayoutInfo;
++	public readonly rtlGutter: boolean;
+ 	public readonly viewDomNode: HTMLElement;
+ 	public readonly viewLinesGpu: ViewLinesGpu | undefined;
+ 	public readonly lineHeight: number;
+@@ -252,6 +253,7 @@ export class HitTestContext {
+ 		this.viewModel = context.viewModel;
+ 		const options = context.configuration.options;
+ 		this.layoutInfo = options.get(EditorOption.layoutInfo);
++		this.rtlGutter = options.get(EditorOption.rtlGutter);
+ 		this.viewDomNode = viewHelper.viewDomNode;
+ 		this.viewLinesGpu = viewHelper.viewLinesGpu;
+ 		this.lineHeight = options.get(EditorOption.lineHeight);
+@@ -408,7 +410,9 @@ abstract class BareHitTestRequest {
+ 
+ 		this.mouseVerticalOffset = Math.max(0, ctx.getCurrentScrollTop() + this.relativePos.y);
+ 		this.mouseContentHorizontalOffset = ctx.getCurrentScrollLeft() + this.relativePos.x - ctx.layoutInfo.contentLeft;
+-		this.isInMarginArea = (this.relativePos.x < ctx.layoutInfo.contentLeft && this.relativePos.x >= ctx.layoutInfo.glyphMarginLeft);
++		this.isInMarginArea = ctx.rtlGutter
++			? (this.relativePos.x >= ctx.layoutInfo.contentLeft + ctx.layoutInfo.contentWidth)
++			: (this.relativePos.x < ctx.layoutInfo.contentLeft && this.relativePos.x >= ctx.layoutInfo.glyphMarginLeft);
+ 		this.isInContentArea = !this.isInMarginArea;
+ 		this.mouseColumn = Math.max(0, MouseTargetFactory._getMouseColumn(this.mouseContentHorizontalOffset, ctx.typicalHalfwidthCharacterWidth));
+ 	}
+@@ -697,7 +701,10 @@ export class MouseTargetFactory {
+ 		if (request.isInMarginArea) {
+ 			const res = ctx.getFullLineRangeAtCoord(request.mouseVerticalOffset);
+ 			const pos = res.range.getStartPosition();
+-			let offset = Math.abs(request.relativePos.x);
++			// الف: مع المارجن على اليمين، الإزاحة بتتحسب من أول المارجن مش من أول المحرر
++			let offset = ctx.rtlGutter
++				? Math.max(0, request.relativePos.x - (ctx.layoutInfo.width - (ctx.layoutInfo.minimap.minimapLeft > 0 ? ctx.layoutInfo.minimap.minimapWidth : 0) - ctx.layoutInfo.glyphMarginWidth - ctx.layoutInfo.lineNumbersWidth - ctx.layoutInfo.decorationsWidth))
++				: Math.abs(request.relativePos.x);
+ 			const detail: Mutable<IMouseTargetMarginData> = {
+ 				isAfterLines: res.isAfterLines,
+ 				glyphMarginLeft: ctx.layoutInfo.glyphMarginLeft,
+diff --git a/src/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.ts b/src/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.ts
+index 56143c6..b635e22 100644
+--- a/src/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.ts
++++ b/src/vs/editor/browser/viewParts/currentLineHighlight/currentLineHighlight.ts
+@@ -21,6 +21,7 @@ export abstract class AbstractLineHighlightOverlay extends DynamicViewOverlay {
+ 	protected _renderLineHighlight: 'none' | 'gutter' | 'line' | 'all';
+ 	protected _wordWrap: boolean;
+ 	protected _contentLeft: number;
++	protected _marginWidth: number;
+ 	protected _contentWidth: number;
+ 	protected _selectionIsEmpty: boolean;
+ 	protected _renderLineHighlightOnlyWhenFocus: boolean;
+@@ -42,6 +43,7 @@ export abstract class AbstractLineHighlightOverlay extends DynamicViewOverlay {
+ 		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
+ 		this._wordWrap = layoutInfo.isViewportWrapping;
+ 		this._contentLeft = layoutInfo.contentLeft;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
+ 		this._contentWidth = layoutInfo.contentWidth;
+ 		this._selectionIsEmpty = true;
+ 		this._focused = false;
+@@ -91,6 +93,7 @@ export abstract class AbstractLineHighlightOverlay extends DynamicViewOverlay {
+ 		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
+ 		this._wordWrap = layoutInfo.isViewportWrapping;
+ 		this._contentLeft = layoutInfo.contentLeft;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
+ 		this._contentWidth = layoutInfo.contentWidth;
+ 		return true;
+ 	}
+@@ -224,7 +227,7 @@ export class CurrentLineHighlightOverlay extends AbstractLineHighlightOverlay {
+ export class CurrentLineMarginHighlightOverlay extends AbstractLineHighlightOverlay {
+ 	protected _renderOne(ctx: RenderingContext, exact: boolean): string {
+ 		const className = 'current-line' + (this._shouldRenderInMargin() ? ' current-line-margin' : '') + (this._shouldRenderOther() ? ' current-line-margin-both' : '') + (this._shouldRenderInMargin() && exact ? ' current-line-exact-margin' : '');
+-		return `<div class="${className}" style="width:${this._contentLeft}px"></div>`;
++		return `<div class="${className}" style="width:${this._marginWidth}px"></div>`;
+ 	}
+ 	protected _shouldRenderThis(): boolean {
+ 		return true;
+diff --git a/src/vs/editor/browser/viewParts/margin/margin.ts b/src/vs/editor/browser/viewParts/margin/margin.ts
+index 2edbe48..32598fb 100644
+--- a/src/vs/editor/browser/viewParts/margin/margin.ts
++++ b/src/vs/editor/browser/viewParts/margin/margin.ts
+@@ -26,6 +26,12 @@ export class Margin extends ViewPart {
+ 	private _contentLeft: number;
+ 	private _glyphMarginLeft: number;
+ 	private _glyphMarginWidth: number;
++	private _lineNumbersWidth: number;
++	private _decorationsWidth: number;
++	private _width: number;
++	private _rtlGutter: boolean;
++	private _minimapOnRight: boolean;
++	private _minimapWidth: number;
+ 	private _glyphMarginBackgroundDomNode: FastDomNode<HTMLElement>;
+ 
+ 	constructor(context: ViewContext) {
+@@ -37,6 +43,12 @@ export class Margin extends ViewPart {
+ 		this._contentLeft = layoutInfo.contentLeft;
+ 		this._glyphMarginLeft = layoutInfo.glyphMarginLeft;
+ 		this._glyphMarginWidth = layoutInfo.glyphMarginWidth;
++		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
++		this._decorationsWidth = layoutInfo.decorationsWidth;
++		this._width = layoutInfo.width;
++		this._rtlGutter = options.get(EditorOption.rtlGutter);
++		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
++		this._minimapWidth = layoutInfo.minimap.minimapWidth;
+ 
+ 		this._domNode = createFastDomNode(document.createElement('div'));
+ 		this._domNode.setClassName(Margin.OUTER_CLASS_NAME);
+@@ -65,6 +77,12 @@ export class Margin extends ViewPart {
+ 		this._contentLeft = layoutInfo.contentLeft;
+ 		this._glyphMarginLeft = layoutInfo.glyphMarginLeft;
+ 		this._glyphMarginWidth = layoutInfo.glyphMarginWidth;
++		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
++		this._decorationsWidth = layoutInfo.decorationsWidth;
++		this._width = layoutInfo.width;
++		this._rtlGutter = options.get(EditorOption.rtlGutter);
++		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
++		this._minimapWidth = layoutInfo.minimap.minimapWidth;
+ 
+ 		return true;
+ 	}
+@@ -86,7 +104,16 @@ export class Margin extends ViewPart {
+ 
+ 		const height = Math.min(ctx.scrollHeight, 1000000);
+ 		this._domNode.setHeight(height);
+-		this._domNode.setWidth(this._contentLeft);
++		if (this._rtlGutter) {
++			// الف: المارجن نفسه بيقعد على اليمين، والمحتوى بيبدأ من الشمال
++			const marginWidth = this._glyphMarginWidth + this._lineNumbersWidth + this._decorationsWidth;
++			const minimapWidth = this._minimapOnRight ? this._minimapWidth : 0;
++			this._domNode.setLeft(this._width - marginWidth - minimapWidth);
++			this._domNode.setWidth(marginWidth);
++		} else {
++			this._domNode.setLeft(0);
++			this._domNode.setWidth(this._contentLeft);
++		}
+ 
+ 		this._glyphMarginBackgroundDomNode.setLeft(this._glyphMarginLeft);
+ 		this._glyphMarginBackgroundDomNode.setWidth(this._glyphMarginWidth);
+diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
+index 83908e5..c791729 100644
+--- a/src/vs/editor/common/config/editorOptions.ts
++++ b/src/vs/editor/common/config/editorOptions.ts
+@@ -586,6 +586,11 @@ export interface IEditorOptions {
+ 	 * Defaults to false.
+ 	 */
+ 	rtlAutoDetect?: boolean;
++	/**
++	 * Controls whether the line numbers and the margin are drawn on the right side of the editor,
++	 * with the text starting from the left. Defaults to false.
++	 */
++	rtlGutter?: boolean;
+ 	/**
+ 	 * Controls if the editor should allow to move selections via drag and drop.
+ 	 * Defaults to false.
+@@ -2656,6 +2661,11 @@ export interface IMinimapLayoutInput {
+ 	readonly isViewportWrapping: boolean;
+ }
+ 
++/**
++ * الف: المسافة بين آخر الكود والمارجن اللي على اليمين.
++ */
++const RTL_GUTTER_PADDING = 12;
++
+ /**
+  * @internal
+  */
+@@ -2938,6 +2948,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+ 		const scrollBeyondLastLine = options.get(EditorOption.scrollBeyondLastLine);
+ 		const padding = options.get(EditorOption.padding);
+ 		const minimap = options.get(EditorOption.minimap);
++		const rtlGutter = options.get(EditorOption.rtlGutter);
+ 
+ 		const scrollbar = options.get(EditorOption.scrollbar);
+ 		const verticalScrollbarWidth = scrollbar.verticalScrollbarSize;
+@@ -3001,6 +3012,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+ 			isViewportWrapping: isViewportWrapping,
+ 		}, env.memory || new ComputeOptionsMemory());
+ 
++		if (rtlGutter) {
++			// الف: المارجن (الأرقام والطي) بيروح على اليمين، فالمحتوى يبدأ من أول المحرر
++			contentLeft = 0;
++		}
++
+ 		if (minimapLayout.renderMinimap !== RenderMinimap.None && minimapLayout.minimapLeft === 0) {
+ 			// the minimap is rendered to the left, so move everything to the right
+ 			glyphMarginLeft += minimapLayout.minimapWidth;
+@@ -3008,7 +3024,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+ 			decorationsLeft += minimapLayout.minimapWidth;
+ 			contentLeft += minimapLayout.minimapWidth;
+ 		}
+-		const contentWidth = remainingWidth - minimapLayout.minimapWidth;
++		const contentWidth = remainingWidth - minimapLayout.minimapWidth - (rtlGutter ? RTL_GUTTER_PADDING : 0);
+ 
+ 		// (leaving 2px for the cursor to have space after the last character)
+ 		const viewportColumn = Math.max(1, Math.floor((contentWidth - verticalScrollbarWidth - 2) / typicalHalfwidthCharacterWidth));
+@@ -6019,7 +6035,8 @@ export const enum EditorOption {
+ 	// Must come after `fullwidthCharacterWidth`, which it is computed from.
+ 	effectiveFullwidthCharacterWidth,
+ 	// Appended last so existing ordinals (and standaloneEnums.ts / monaco.d.ts) stay stable.
+-	rtlAutoDetect
++	rtlAutoDetect,
++	rtlGutter
+ }
+ 
+ export const EditorOptions = {
+@@ -6953,6 +6970,12 @@ export const EditorOptions = {
+ 			description: nls.localize('rtlAutoDetect', "Controls whether lines containing RTL text are rendered with RTL direction automatically.")
+ 		}
+ 	)),
++	rtlGutter: register(new EditorBooleanOption(
++		EditorOption.rtlGutter, 'rtlGutter', false,
++		{
++			description: nls.localize('rtlGutter', "Controls whether the line numbers and the margin are drawn on the right side of the editor, with the text starting from the left.")
++		}
++	)),
+ 	layoutInfo: register(new EditorLayoutInfoComputer()),
+ 	wrappingInfo: register(new EditorWrappingInfoComputer()),
+ 	wrappingIndent: register(new WrappingIndentOption()),
+diff --git a/src/vs/editor/common/standalone/standaloneEnums.ts b/src/vs/editor/common/standalone/standaloneEnums.ts
+index fd8e348..2e4fe22 100644
+--- a/src/vs/editor/common/standalone/standaloneEnums.ts
++++ b/src/vs/editor/common/standalone/standaloneEnums.ts
+@@ -351,7 +351,8 @@ export enum EditorOption {
+ 	doubleClickSelectsBlock = 174,
+ 	fullwidthCharacterWidth = 175,
+ 	effectiveFullwidthCharacterWidth = 176,
+-	rtlAutoDetect = 177
++	rtlAutoDetect = 177,
++	rtlGutter = 178
+ }
+ 
+ /**
+diff --git a/src/vs/monaco.d.ts b/src/vs/monaco.d.ts
+index 31cbcb4..e5961e6 100644
+--- a/src/vs/monaco.d.ts
++++ b/src/vs/monaco.d.ts
+@@ -3741,6 +3741,11 @@ declare namespace monaco.editor {
+ 		 * Defaults to false.
+ 		 */
+ 		rtlAutoDetect?: boolean;
++		/**
++		 * Controls whether the line numbers and the margin are drawn on the right side of the editor,
++		 * with the text starting from the left. Defaults to false.
++		 */
++		rtlGutter?: boolean;
+ 		/**
+ 		 * Controls if the editor should allow to move selections via drag and drop.
+ 		 * Defaults to false.
+@@ -5278,7 +5283,8 @@ declare namespace monaco.editor {
+ 		doubleClickSelectsBlock = 174,
+ 		fullwidthCharacterWidth = 175,
+ 		effectiveFullwidthCharacterWidth = 176,
+-		rtlAutoDetect = 177
++		rtlAutoDetect = 177,
++		rtlGutter = 178
+ 	}
+ 
+ 	export const EditorOptions: {
+@@ -5453,6 +5459,7 @@ declare namespace monaco.editor {
+ 		pixelRatio: IEditorOption<EditorOption.pixelRatio, number>;
+ 		tabFocusMode: IEditorOption<EditorOption.tabFocusMode, boolean>;
+ 		rtlAutoDetect: IEditorOption<EditorOption.rtlAutoDetect, boolean>;
++		rtlGutter: IEditorOption<EditorOption.rtlGutter, boolean>;
+ 		layoutInfo: IEditorOption<EditorOption.layoutInfo, EditorLayoutInfo>;
+ 		wrappingInfo: IEditorOption<EditorOption.wrappingInfo, EditorWrappingInfo>;
+ 		wrappingIndent: IEditorOption<EditorOption.wrappingIndent, WrappingIndent>;
