@@ -282,14 +282,23 @@ jobs:
           set -x
           # اسم الملف التنفيذي جاي من applicationName في product.json (code-oss)، مش code
           ls -la VSCode-linux-x64 | head -20
+          # الـ CLI في bin/ هو اللي بيرد على --version؛ الملف التنفيذي في الجذر بيفتح الواجهة وبيفضل شغال
           CODE_BIN=""
-          for c in VSCode-linux-x64/code-oss VSCode-linux-x64/code VSCode-linux-x64/bin/code-oss VSCode-linux-x64/bin/code; do
+          for c in VSCode-linux-x64/bin/code-oss VSCode-linux-x64/bin/code VSCode-linux-x64/code-oss VSCode-linux-x64/code; do
             if [ -f "$c" ]; then chmod +x "$c"; CODE_BIN="$c"; break; fi
           done
           if [ -z "$CODE_BIN" ]; then echo "no launcher found in VSCode-linux-x64"; exit 1; fi
           echo "launcher: $CODE_BIN"
-          timeout 180 xvfb-run -a "$CODE_BIN" --no-sandbox --version
-          timeout 180 xvfb-run -a "$CODE_BIN" --no-sandbox --list-extensions --show-versions | tee extensions.txt || true
+          ls -la VSCode-linux-x64/bin || true
+          case "$CODE_BIN" in
+            VSCode-linux-x64/bin/*)
+              timeout 120 "$CODE_BIN" --version
+              timeout 120 "$CODE_BIN" --list-extensions --show-versions | tee extensions.txt || true
+              ;;
+            *)
+              timeout 45 xvfb-run -a "$CODE_BIN" --no-sandbox --version || echo "note: the raw binary does not answer --version, it boots the window"
+              ;;
+          esac
           # الإضافة لازم تكون جوه البيلد نفسه
           test -d VSCode-linux-x64/resources/app/extensions/alif
           # الرتل والمارجن لازم يكونوا جوه البيلد نفسه
