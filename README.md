@@ -28,8 +28,23 @@ Builds Code - OSS (the open-source VS Code) for the browser, with these addition
    right edge, the text starts at the left, and a 12px gap separates the code from the
    numbers. The Alif extension turns it on for `.alif` files.
 
-GitHub Actions builds it on Microsoft's public code and publishes the static output to
-GitHub Pages. Nothing is built on anyone's laptop.
+GitHub Actions builds it on Microsoft's public code, publishes the static output to GitHub
+Pages, and builds the Linux x64 and Windows x64 apps. One release with a fixed tag,
+`alif-latest`, carries all three artefacts, and it is only published when all three builds
+succeed:
+
+| artefact | how to run it |
+| --- | --- |
+| `alif-web.zip` | unzip and serve it as a static site (the Pages site is the same files) |
+| `VSCode-linux-x64.tar.gz` | untar, then `./VSCode-linux-x64/code` |
+| `VSCode-win32-x64.zip` | unzip, then `Code.exe`. A portable build, not a setup.exe |
+
+Nothing is built on anyone's laptop.
+
+The icon comes from `branding/taif-icon-256.png`: `scripts/make-static-site.mjs` copies the
+favicon and the 192/512 icons into the site, the Linux job copies the 512 one over the
+packaged app's window icon, and the Windows job copies `branding/code.ico` over the icon the
+exe is built with. `branding/taif-*.png` are the same mark at the other sizes.
 
 ## The pinned commit
 
@@ -155,4 +170,5 @@ patches/0004-rtl-gutter.patch                    line numbers and gutter on the 
 extensions/alif/                                 Alif extension, web build
                                                  (also carries the default settings, see below)
 scripts/make-static-site.mjs                     vscode-web -> Pages-ready site
+branding/                                        the app icon, generated from taif-icon-256.png
 ```
