@@ -25,8 +25,8 @@ Builds Code - OSS (the open-source VS Code) for the browser, with these addition
    save and reload all work with no remote and no server.
 5. **`patches/0004-rtl-gutter.patch`** — the gutter on the right. It adds the editor option
    `editor.rtlGutter`: the line numbers, the folding strip and the glyph margin move to the
-   right edge, the text starts at the left, and a 12px gap separates the code from the
-   numbers. The Alif extension turns it on for `.alif` files.
+   right edge, the text starts at the left, and the code runs right up to the numbers with no
+   extra gap between them. The Alif extension turns it on for `.alif` files.
 
 GitHub Actions builds it on Microsoft's public code, publishes the static output to GitHub
 Pages, and builds the Linux x64 and Windows x64 apps. One release with a fixed tag,
