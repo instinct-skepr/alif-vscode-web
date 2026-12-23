@@ -153,7 +153,7 @@ index 2edbe48..32598fb 100644
  		this._glyphMarginBackgroundDomNode.setLeft(this._glyphMarginLeft);
  		this._glyphMarginBackgroundDomNode.setWidth(this._glyphMarginWidth);
 diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
-index 7a0cf16..0de6a46 100644
+index 7a0cf16..24c9176 100644
 --- a/src/vs/editor/common/config/editorOptions.ts
 +++ b/src/vs/editor/common/config/editorOptions.ts
 @@ -593,6 +593,11 @@ export interface IEditorOptions {
@@ -168,7 +168,15 @@ index 7a0cf16..0de6a46 100644
  	/**
  	 * Controls if the editor should allow to move selections via drag and drop.
  	 * Defaults to false.
-@@ -2751,6 +2756,12 @@ export interface EditorLayoutInfoComputerEnv {
+@@ -1100,6 +1105,7 @@ export interface IEnvironmentalOptions {
+ 	readonly accessibilitySupport: AccessibilitySupport;
+ 	readonly glyphMarginDecorationLaneCount: number;
+ 	readonly editContextSupported: boolean;
++	readonly rtlGutter?: boolean;
+ }
+ 
+ /**
+@@ -2751,6 +2757,12 @@ export interface EditorLayoutInfoComputerEnv {
  	readonly maxDigitWidth: number;
  	readonly pixelRatio: number;
  	readonly glyphMarginDecorationLaneCount: number;
@@ -181,7 +189,7 @@ index 7a0cf16..0de6a46 100644
  }
  
  /**
-@@ -2798,6 +2809,11 @@ export interface IMinimapLayoutInput {
+@@ -2798,6 +2810,11 @@ export interface IMinimapLayoutInput {
  	readonly isViewportWrapping: boolean;
  }
  
@@ -193,7 +201,7 @@ index 7a0cf16..0de6a46 100644
  /**
   * @internal
   */
-@@ -2856,7 +2872,8 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -2856,7 +2873,8 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			typicalHalfwidthCharacterWidth: env.fontInfo.typicalHalfwidthCharacterWidth,
  			maxDigitWidth: env.fontInfo.maxDigitWidth,
  			pixelRatio: env.pixelRatio,
@@ -203,7 +211,7 @@ index 7a0cf16..0de6a46 100644
  		});
  	}
  
-@@ -3094,6 +3111,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3094,6 +3112,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  		const scrollBeyondLastLine = options.get(EditorOption.scrollBeyondLastLine);
  		const padding = options.get(EditorOption.padding);
  		const minimap = options.get(EditorOption.minimap);
@@ -211,7 +219,7 @@ index 7a0cf16..0de6a46 100644
  
  		const scrollbar = options.get(EditorOption.scrollbar);
  		const verticalScrollbarWidth = scrollbar.verticalScrollbarSize;
-@@ -3157,6 +3175,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3157,6 +3176,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			isViewportWrapping: isViewportWrapping,
  		}, env.memory || new ComputeOptionsMemory());
  
@@ -223,7 +231,7 @@ index 7a0cf16..0de6a46 100644
  		if (minimapLayout.renderMinimap !== RenderMinimap.None && minimapLayout.minimapLeft === 0) {
  			// the minimap is rendered to the left, so move everything to the right
  			glyphMarginLeft += minimapLayout.minimapWidth;
-@@ -3164,7 +3187,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3164,7 +3188,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			decorationsLeft += minimapLayout.minimapWidth;
  			contentLeft += minimapLayout.minimapWidth;
  		}
@@ -232,7 +240,7 @@ index 7a0cf16..0de6a46 100644
  
  		// (leaving 2px for the cursor to have space after the last character)
  		const viewportColumn = Math.max(1, Math.floor((contentWidth - verticalScrollbarWidth - 2) / typicalHalfwidthCharacterWidth));
-@@ -6210,7 +6233,8 @@ export const enum EditorOption {
+@@ -6210,7 +6234,8 @@ export const enum EditorOption {
  	// Must come after `fullwidthCharacterWidth`, which it is computed from.
  	effectiveFullwidthCharacterWidth,
  	// Appended last so existing ordinals (and standaloneEnums.ts / monaco.d.ts) stay stable.
@@ -242,7 +250,7 @@ index 7a0cf16..0de6a46 100644
  }
  
  /** @internal */
-@@ -7153,6 +7177,12 @@ export const EditorOptions = {
+@@ -7153,6 +7178,12 @@ export const EditorOptions = {
  			description: nls.localize('rtlAutoDetect', "Controls whether lines containing RTL text are rendered with RTL direction automatically.")
  		}
  	)),
