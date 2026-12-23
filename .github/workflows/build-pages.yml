@@ -139,20 +139,29 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           sudo apt-get update
           sudo apt-get install -y libkrb5-dev
-          node build/npm/preinstall.ts
-          npm ci --no-audit --no-fund
+          # VS Code moved to pnpm (packageManager in its package.json pins the version).
+          # `pnpm install` runs its own preinstall/postinstall scripts, which is what
+          # installs the node-gyp headers; running build/npm/preinstall.ts by hand is
+          # refused outside pnpm.
+          corepack enable
+          pnpm_spec=$(node -p "require('./package.json').packageManager")
+          echo "package manager: $pnpm_spec"
+          corepack prepare "$pnpm_spec" --activate
+          pnpm --version
+          pnpm install --frozen-lockfile
 
       - name: Compile (type-check + transpile + bundle core)
         working-directory: vscode
-        run: npm run gulp core-ci
+        run: pnpm run gulp core-ci
 
       - name: Build the web bundle
         working-directory: vscode
-        run: npm run gulp vscode-web-min-ci
+        run: pnpm run gulp vscode-web-min-ci
 
       - name: Assemble the static site
         env:
@@ -244,18 +253,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libx11-dev libxkbcommon-dev libxkbfile-dev libsecret-1-dev libkrb5-dev fakeroot rpm xvfb
 
-      - name: Install npm dependencies (with Electron)
+      - name: Install dependencies with pnpm (with Electron)
         working-directory: vscode
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node build/npm/preinstall.ts
-          npm ci --no-audit --no-fund
+          # VS Code moved to pnpm; `pnpm install` runs its own preinstall/postinstall.
+          corepack enable
+          pnpm_spec=$(node -p "require('./package.json').packageManager")
+          echo "package manager: $pnpm_spec"
+          corepack prepare "$pnpm_spec" --activate
+          pnpm --version
+          pnpm install --frozen-lockfile
 
       - name: Build the Linux x64 app
         working-directory: vscode
-        run: npm run gulp vscode-linux-x64-min
+        run: pnpm run gulp vscode-linux-x64-min
 
       - name: Use the app icon
         run: |
@@ -357,14 +372,20 @@ jobs:
         with:
           node-version-file: vscode/.nvmrc
 
-      - name: Install npm dependencies (with Electron)
+      - name: Install dependencies with pnpm (with Electron)
         working-directory: vscode
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node build/npm/preinstall.ts
-          npm ci --no-audit --no-fund
+          # VS Code moved to pnpm; `pnpm install` runs its own preinstall/postinstall.
+          corepack enable
+          pnpm_spec=$(node -p "require('./package.json').packageManager")
+          echo "package manager: $pnpm_spec"
+          corepack prepare "$pnpm_spec" --activate
+          pnpm --version
+          pnpm install --frozen-lockfile
 
       - name: Use the app icon
         run: |
@@ -374,7 +395,7 @@ jobs:
 
       - name: Build the Windows x64 app
         working-directory: vscode
-        run: npm run gulp vscode-win32-x64-min
+        run: pnpm run gulp vscode-win32-x64-min
 
       - name: Smoke test the app
         run: |
