@@ -1,24 +1,24 @@
 diff --git a/src/vs/editor/browser/controller/mouseTarget.ts b/src/vs/editor/browser/controller/mouseTarget.ts
-index 98694f0..e66fdf7 100644
+index 92389e8..4a13f1d 100644
 --- a/src/vs/editor/browser/controller/mouseTarget.ts
 +++ b/src/vs/editor/browser/controller/mouseTarget.ts
-@@ -238,6 +238,7 @@ export class HitTestContext {
+@@ -237,6 +237,7 @@ export class HitTestContext {
  
  	public readonly viewModel: IViewModel;
  	public readonly layoutInfo: EditorLayoutInfo;
 +	public readonly rtlGutter: boolean;
  	public readonly viewDomNode: HTMLElement;
- 	public readonly viewLinesGpu: ViewLinesGpu | undefined;
+ 	public readonly viewLineHitTestProvider: IViewLineHitTestProvider | undefined;
  	public readonly lineHeight: number;
-@@ -252,6 +253,7 @@ export class HitTestContext {
+@@ -251,6 +252,7 @@ export class HitTestContext {
  		this.viewModel = context.viewModel;
  		const options = context.configuration.options;
  		this.layoutInfo = options.get(EditorOption.layoutInfo);
 +		this.rtlGutter = options.get(EditorOption.rtlGutter);
  		this.viewDomNode = viewHelper.viewDomNode;
- 		this.viewLinesGpu = viewHelper.viewLinesGpu;
+ 		this.viewLineHitTestProvider = viewHelper.viewLineHitTestProvider;
  		this.lineHeight = options.get(EditorOption.lineHeight);
-@@ -408,7 +410,9 @@ abstract class BareHitTestRequest {
+@@ -407,7 +409,9 @@ abstract class BareHitTestRequest {
  
  		this.mouseVerticalOffset = Math.max(0, ctx.getCurrentScrollTop() + this.relativePos.y);
  		this.mouseContentHorizontalOffset = ctx.getCurrentScrollLeft() + this.relativePos.x - ctx.layoutInfo.contentLeft;
@@ -29,7 +29,7 @@ index 98694f0..e66fdf7 100644
  		this.isInContentArea = !this.isInMarginArea;
  		this.mouseColumn = Math.max(0, MouseTargetFactory._getMouseColumn(this.mouseContentHorizontalOffset, ctx.typicalHalfwidthCharacterWidth));
  	}
-@@ -697,7 +701,10 @@ export class MouseTargetFactory {
+@@ -696,7 +700,10 @@ export class MouseTargetFactory {
  		if (request.isInMarginArea) {
  			const res = ctx.getFullLineRangeAtCoord(request.mouseVerticalOffset);
  			const pos = res.range.getStartPosition();
@@ -140,10 +140,10 @@ index 2edbe48..32598fb 100644
  		this._glyphMarginBackgroundDomNode.setLeft(this._glyphMarginLeft);
  		this._glyphMarginBackgroundDomNode.setWidth(this._glyphMarginWidth);
 diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
-index 83908e5..c791729 100644
+index 7a0cf16..763cf0c 100644
 --- a/src/vs/editor/common/config/editorOptions.ts
 +++ b/src/vs/editor/common/config/editorOptions.ts
-@@ -586,6 +586,11 @@ export interface IEditorOptions {
+@@ -593,6 +593,11 @@ export interface IEditorOptions {
  	 * Defaults to false.
  	 */
  	rtlAutoDetect?: boolean;
@@ -155,7 +155,7 @@ index 83908e5..c791729 100644
  	/**
  	 * Controls if the editor should allow to move selections via drag and drop.
  	 * Defaults to false.
-@@ -2656,6 +2661,11 @@ export interface IMinimapLayoutInput {
+@@ -2798,6 +2803,11 @@ export interface IMinimapLayoutInput {
  	readonly isViewportWrapping: boolean;
  }
  
@@ -167,7 +167,7 @@ index 83908e5..c791729 100644
  /**
   * @internal
   */
-@@ -2938,6 +2948,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3094,6 +3104,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  		const scrollBeyondLastLine = options.get(EditorOption.scrollBeyondLastLine);
  		const padding = options.get(EditorOption.padding);
  		const minimap = options.get(EditorOption.minimap);
@@ -175,7 +175,7 @@ index 83908e5..c791729 100644
  
  		const scrollbar = options.get(EditorOption.scrollbar);
  		const verticalScrollbarWidth = scrollbar.verticalScrollbarSize;
-@@ -3001,6 +3012,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3157,6 +3168,11 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			isViewportWrapping: isViewportWrapping,
  		}, env.memory || new ComputeOptionsMemory());
  
@@ -187,7 +187,7 @@ index 83908e5..c791729 100644
  		if (minimapLayout.renderMinimap !== RenderMinimap.None && minimapLayout.minimapLeft === 0) {
  			// the minimap is rendered to the left, so move everything to the right
  			glyphMarginLeft += minimapLayout.minimapWidth;
-@@ -3008,7 +3024,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
+@@ -3164,7 +3180,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
  			decorationsLeft += minimapLayout.minimapWidth;
  			contentLeft += minimapLayout.minimapWidth;
  		}
@@ -196,7 +196,7 @@ index 83908e5..c791729 100644
  
  		// (leaving 2px for the cursor to have space after the last character)
  		const viewportColumn = Math.max(1, Math.floor((contentWidth - verticalScrollbarWidth - 2) / typicalHalfwidthCharacterWidth));
-@@ -6019,7 +6035,8 @@ export const enum EditorOption {
+@@ -6210,7 +6226,8 @@ export const enum EditorOption {
  	// Must come after `fullwidthCharacterWidth`, which it is computed from.
  	effectiveFullwidthCharacterWidth,
  	// Appended last so existing ordinals (and standaloneEnums.ts / monaco.d.ts) stay stable.
@@ -205,8 +205,8 @@ index 83908e5..c791729 100644
 +	rtlGutter
  }
  
- export const EditorOptions = {
-@@ -6953,6 +6970,12 @@ export const EditorOptions = {
+ /** @internal */
+@@ -7153,6 +7170,12 @@ export const EditorOptions = {
  			description: nls.localize('rtlAutoDetect', "Controls whether lines containing RTL text are rendered with RTL direction automatically.")
  		}
  	)),
@@ -220,24 +220,24 @@ index 83908e5..c791729 100644
  	wrappingInfo: register(new EditorWrappingInfoComputer()),
  	wrappingIndent: register(new WrappingIndentOption()),
 diff --git a/src/vs/editor/common/standalone/standaloneEnums.ts b/src/vs/editor/common/standalone/standaloneEnums.ts
-index fd8e348..2e4fe22 100644
+index fa52fbc..c0515f4 100644
 --- a/src/vs/editor/common/standalone/standaloneEnums.ts
 +++ b/src/vs/editor/common/standalone/standaloneEnums.ts
-@@ -351,7 +351,8 @@ export enum EditorOption {
- 	doubleClickSelectsBlock = 174,
- 	fullwidthCharacterWidth = 175,
- 	effectiveFullwidthCharacterWidth = 176,
--	rtlAutoDetect = 177
-+	rtlAutoDetect = 177,
-+	rtlGutter = 178
+@@ -354,7 +354,8 @@ export enum EditorOption {
+ 	doubleClickSelectsBlock = 177,
+ 	fullwidthCharacterWidth = 178,
+ 	effectiveFullwidthCharacterWidth = 179,
+-	rtlAutoDetect = 180
++	rtlAutoDetect = 180,
++	rtlGutter = 181
  }
  
  /**
 diff --git a/src/vs/monaco.d.ts b/src/vs/monaco.d.ts
-index 31cbcb4..e5961e6 100644
+index d0b20fd..c7c9e9e 100644
 --- a/src/vs/monaco.d.ts
 +++ b/src/vs/monaco.d.ts
-@@ -3741,6 +3741,11 @@ declare namespace monaco.editor {
+@@ -3746,6 +3746,11 @@ declare namespace monaco.editor {
  		 * Defaults to false.
  		 */
  		rtlAutoDetect?: boolean;
@@ -249,17 +249,17 @@ index 31cbcb4..e5961e6 100644
  		/**
  		 * Controls if the editor should allow to move selections via drag and drop.
  		 * Defaults to false.
-@@ -5278,7 +5283,8 @@ declare namespace monaco.editor {
- 		doubleClickSelectsBlock = 174,
- 		fullwidthCharacterWidth = 175,
- 		effectiveFullwidthCharacterWidth = 176,
--		rtlAutoDetect = 177
-+		rtlAutoDetect = 177,
-+		rtlGutter = 178
+@@ -5314,7 +5319,8 @@ declare namespace monaco.editor {
+ 		doubleClickSelectsBlock = 177,
+ 		fullwidthCharacterWidth = 178,
+ 		effectiveFullwidthCharacterWidth = 179,
+-		rtlAutoDetect = 180
++		rtlAutoDetect = 180,
++		rtlGutter = 181
  	}
  
  	export const EditorOptions: {
-@@ -5453,6 +5459,7 @@ declare namespace monaco.editor {
+@@ -5492,6 +5498,7 @@ declare namespace monaco.editor {
  		pixelRatio: IEditorOption<EditorOption.pixelRatio, number>;
  		tabFocusMode: IEditorOption<EditorOption.tabFocusMode, boolean>;
  		rtlAutoDetect: IEditorOption<EditorOption.rtlAutoDetect, boolean>;

@@ -1,17 +1,17 @@
 diff --git a/src/vs/workbench/browser/web.main.ts b/src/vs/workbench/browser/web.main.ts
-index a2f0958..6fa6d6c 100644
+index 6ddf8a1..e21724e 100644
 --- a/src/vs/workbench/browser/web.main.ts
 +++ b/src/vs/workbench/browser/web.main.ts
-@@ -22,7 +22,7 @@ import { IRemoteAgentService } from '../services/remote/common/remoteAgentServic
- import { IFileService } from '../../platform/files/common/files.js';
+@@ -23,7 +23,7 @@ import { IFileService } from '../../platform/files/common/files.js';
  import { FileService } from '../../platform/files/common/fileService.js';
+ import { BrowserResourceService, IBrowserResourceService } from '../../platform/files/browser/browserResourceService.js';
  import { Schemas, connectionTokenCookieName } from '../../base/common/network.js';
 -import { IAnyWorkspaceIdentifier, IWorkspaceContextService, UNKNOWN_EMPTY_WINDOW_WORKSPACE, isTemporaryWorkspace, isWorkspaceIdentifier } from '../../platform/workspace/common/workspace.js';
 +import { IAnyWorkspaceIdentifier, IWorkspaceContextService, isTemporaryWorkspace, isWorkspaceIdentifier } from '../../platform/workspace/common/workspace.js';
  import { IWorkbenchConfigurationService } from '../services/configuration/common/configuration.js';
  import { onUnexpectedError, ErrorNoTelemetry } from '../../base/common/errors.js';
  import { setFullscreen } from '../../base/browser/browser.js';
-@@ -100,6 +100,20 @@ import { IDefaultAccountService } from '../../platform/defaultAccount/common/def
+@@ -103,6 +103,20 @@ import { IDefaultAccountService } from '../../platform/defaultAccount/common/def
  import { DefaultAccountService } from '../services/accounts/browser/defaultAccount.js';
  import { AccountPolicyService, IAccountPolicyGateService } from '../services/policies/common/accountPolicyService.js';
  
@@ -32,7 +32,7 @@ index a2f0958..6fa6d6c 100644
  export interface IBrowserMainWorkbench {
  	startup(): IInstantiationService;
  	readonly onWillShutdown: Event<WillShutdownEvent>;
-@@ -559,6 +573,31 @@ export class BrowserMain extends Disposable {
+@@ -568,6 +582,31 @@ export class BrowserMain extends Disposable {
  
  		// In-memory
  		fileService.registerProvider(Schemas.tmp, new InMemoryFileSystemProvider());
@@ -49,7 +49,7 @@ index a2f0958..6fa6d6c 100644
 +			fileService.registerProvider(BROWSER_WORKSPACE_SCHEME, new InMemoryFileSystemProvider());
 +		}
 +
-+		// المجلد لازم يكون موجود قبل ما الـ workbench يقرأه
++		// المجلد لازم يكون موجود قبل ما الـ workbench يقراه
 +		await fileService.createFolder(BROWSER_WORKSPACE_FOLDER).catch(error => logService.error(error));
 +
 +		// ملف مثال أول مرة بس
@@ -64,13 +64,13 @@ index a2f0958..6fa6d6c 100644
  	}
  
  	private registerDeveloperActions(provider: IndexedDBFileSystemProvider): void {
-@@ -676,7 +715,7 @@ export class BrowserMain extends Disposable {
+@@ -685,7 +724,7 @@ export class BrowserMain extends Disposable {
  			return getSingleFolderWorkspaceIdentifier(workspace.folderUri);
  		}
  
 -		// Empty window workspace
 -		return UNKNOWN_EMPTY_WINDOW_WORKSPACE;
-+		// الف: من غير workspace مفتوح، افتح مجلد المتصفح عشان New File يشتغل من أول لحظة
++		// الف: من غير workspace مفتوح، افتح مجلد المتصفح عشان New File يشتغل من أول لحطة
 +		return getSingleFolderWorkspaceIdentifier(BROWSER_WORKSPACE_FOLDER);
  	}
  }

@@ -1,8 +1,8 @@
 diff --git a/src/vs/editor/common/config/editorOptions.ts b/src/vs/editor/common/config/editorOptions.ts
-index 992c061b..83908e51 100644
+index dd94010..7a0cf16 100644
 --- a/src/vs/editor/common/config/editorOptions.ts
 +++ b/src/vs/editor/common/config/editorOptions.ts
-@@ -581,6 +581,11 @@ export interface IEditorOptions {
+@@ -588,6 +588,11 @@ export interface IEditorOptions {
  	 * Defaults to true.
  	 */
  	doubleClickSelectsBlock?: boolean;
@@ -14,7 +14,7 @@ index 992c061b..83908e51 100644
  	/**
  	 * Controls if the editor should allow to move selections via drag and drop.
  	 * Defaults to false.
-@@ -6012,7 +6017,9 @@ export const enum EditorOption {
+@@ -6203,7 +6208,9 @@ export const enum EditorOption {
  	doubleClickSelectsBlock,
  	fullwidthCharacterWidth,
  	// Must come after `fullwidthCharacterWidth`, which it is computed from.
@@ -24,11 +24,11 @@ index 992c061b..83908e51 100644
 +	rtlAutoDetect
  }
  
- export const EditorOptions = {
-@@ -6940,6 +6947,12 @@ export const EditorOptions = {
- 	tabFocusMode: register(new EditorBooleanOption(EditorOption.tabFocusMode, 'tabFocusMode', false,
- 		{ markdownDescription: nls.localize('tabFocusMode', "Controls whether the editor receives tabs or defers them to the workbench for navigation.") }
+ /** @internal */
+@@ -7140,6 +7147,12 @@ export const EditorOptions = {
  	)),
+ 	pixelRatio: register(new EditorPixelRatio()),
+ 	tabFocusMode: register(new EditorTabFocusMode()),
 +	rtlAutoDetect: register(new EditorBooleanOption(
 +		EditorOption.rtlAutoDetect, 'rtlAutoDetect', false,
 +		{
@@ -39,21 +39,21 @@ index 992c061b..83908e51 100644
  	wrappingInfo: register(new EditorWrappingInfoComputer()),
  	wrappingIndent: register(new WrappingIndentOption()),
 diff --git a/src/vs/editor/common/standalone/standaloneEnums.ts b/src/vs/editor/common/standalone/standaloneEnums.ts
-index 0db8ef88..fd8e348c 100644
+index dc0972d..fa52fbc 100644
 --- a/src/vs/editor/common/standalone/standaloneEnums.ts
 +++ b/src/vs/editor/common/standalone/standaloneEnums.ts
-@@ -350,7 +350,8 @@ export enum EditorOption {
- 	effectiveAllowVariableFonts = 173,
- 	doubleClickSelectsBlock = 174,
- 	fullwidthCharacterWidth = 175,
--	effectiveFullwidthCharacterWidth = 176
-+	effectiveFullwidthCharacterWidth = 176,
-+	rtlAutoDetect = 177
+@@ -353,7 +353,8 @@ export enum EditorOption {
+ 	effectiveAllowVariableFonts = 176,
+ 	doubleClickSelectsBlock = 177,
+ 	fullwidthCharacterWidth = 178,
+-	effectiveFullwidthCharacterWidth = 179
++	effectiveFullwidthCharacterWidth = 179,
++	rtlAutoDetect = 180
  }
  
  /**
 diff --git a/src/vs/editor/common/viewModel/viewModelImpl.ts b/src/vs/editor/common/viewModel/viewModelImpl.ts
-index d8dd47f7..db999c25 100644
+index e2453cc..b39fe16 100644
 --- a/src/vs/editor/common/viewModel/viewModelImpl.ts
 +++ b/src/vs/editor/common/viewModel/viewModelImpl.ts
 @@ -856,7 +856,7 @@ export class ViewModel extends Disposable implements IViewModel {
@@ -102,7 +102,7 @@ index d8dd47f7..db999c25 100644
  		);
  	}
 diff --git a/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts b/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
-index 06ee277c..44d83d8f 100644
+index 06ee277..44d83d8 100644
 --- a/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
 +++ b/src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts
 @@ -7,7 +7,7 @@ import assert from 'assert';
@@ -154,10 +154,10 @@ index 06ee277c..44d83d8f 100644
  		testViewModel(text, {}, (viewModel, model) => {
  			const actual = viewModel.getPlainTextToCopy(ranges, emptySelectionClipboard, false);
 diff --git a/src/vs/monaco.d.ts b/src/vs/monaco.d.ts
-index d63181ad..31cbcb4c 100644
+index d5efde3..d0b20fd 100644
 --- a/src/vs/monaco.d.ts
 +++ b/src/vs/monaco.d.ts
-@@ -3736,6 +3736,11 @@ declare namespace monaco.editor {
+@@ -3741,6 +3741,11 @@ declare namespace monaco.editor {
  		 * Defaults to true.
  		 */
  		doubleClickSelectsBlock?: boolean;
@@ -169,17 +169,17 @@ index d63181ad..31cbcb4c 100644
  		/**
  		 * Controls if the editor should allow to move selections via drag and drop.
  		 * Defaults to false.
-@@ -5272,7 +5277,8 @@ declare namespace monaco.editor {
- 		effectiveAllowVariableFonts = 173,
- 		doubleClickSelectsBlock = 174,
- 		fullwidthCharacterWidth = 175,
--		effectiveFullwidthCharacterWidth = 176
-+		effectiveFullwidthCharacterWidth = 176,
-+		rtlAutoDetect = 177
+@@ -5308,7 +5313,8 @@ declare namespace monaco.editor {
+ 		effectiveAllowVariableFonts = 176,
+ 		doubleClickSelectsBlock = 177,
+ 		fullwidthCharacterWidth = 178,
+-		effectiveFullwidthCharacterWidth = 179
++		effectiveFullwidthCharacterWidth = 179,
++		rtlAutoDetect = 180
  	}
  
  	export const EditorOptions: {
-@@ -5446,6 +5452,7 @@ declare namespace monaco.editor {
+@@ -5485,6 +5491,7 @@ declare namespace monaco.editor {
  		defaultColorDecorators: IEditorOption<EditorOption.defaultColorDecorators, 'auto' | 'always' | 'never'>;
  		pixelRatio: IEditorOption<EditorOption.pixelRatio, number>;
  		tabFocusMode: IEditorOption<EditorOption.tabFocusMode, boolean>;
