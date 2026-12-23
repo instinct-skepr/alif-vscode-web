@@ -17,3 +17,16 @@ body {
 .monaco-workbench .part.panel .xterm-viewport {
 	background-color: #101018 !important;
 }
+
+/* أرقام السطور على الموبايل: خط أكبر شوية، وخانة الرقم متحسوبة على الخط الأكبر
+   عشان الأرقام 3 خانات ما تتقصش، والمسافة اللي كانت بين الرقم والكود اتشالت. */
+.monaco-editor .line-numbers {
+	font-size: 17px !important;
+	width: 34px !important;
+	text-align: left !important;
+	padding-left: 3px !important;
+}
+
+.monaco-editor .view-line {
+	padding-right: 0 !important;
+}
