@@ -1,44 +1,58 @@
-# الف — نسخة الويب
+# الف: لغة برمجة عربية لـ VS Code
 
-[iskepr/AlifExtension](https://github.com/iskepr/AlifExtension) (v0.6.7) rebuilt as a
-**web extension** so it can ship as a built-in extension inside a browser build of
-Code - OSS.
+Alif (الف) is an Arabic-first programming language. This extension adds editor support for
+`.alif` files to VS Code, on the desktop and in the browser.
 
-## One file, CommonJS, on purpose
+![محرر VS Code مفتوح على ملف الف، الأسطر العربية من اليمين والترقيم على اليمين](imgs/screenshot.png)
 
-`src/web.js` is a single CommonJS file and that is not a style choice. In the browser the
-extension host runs in a worker that loads the entry file like this
-(`src/vs/workbench/api/worker/extHostExtensionService.ts` in VS Code):
+## اللي بتعمله الإضافة
 
-```js
-initFn = new Function('module', 'exports', 'require', fullSource);
-```
-
-`require` there only resolves the built-in modules (`vscode` and a few node shims) through a
-fake module registry, and `_loadESMModule()` throws
-`ESM modules are not supported in the web worker extension host`. So a sibling-file
-`require('./hover')` fails with `Cannot load module`, and `import` does not work at all —
-the extension would sit in "Activating..." forever. Everything therefore lives in one file
-with one `require('vscode')`.
-
-## What changed from the desktop extension
-
-| Desktop (`main: src/extension.js`) | Here (`browser: src/web.js`) |
+| الميزة | التفاصيل |
 | --- | --- |
-| `RTL.js` appended `direction: rtl` CSS to `workbench.desktop.main.css` with `fs` and `sudo-prompt` | the RTL command toggles the editor setting `editor.rtlAutoDetect`, which this VS Code build patches in; `configurationDefaults` turns it on for `[alif]` |
-| `runAlif.js` spawned `alif <file>` through `child_process` | the command and its shortcut stay, and it explains that running needs a local interpreter |
-| hover, formatter, completions, auto-import, diagnostics | unchanged logic, in the same file |
-| `sudo-prompt` dependency | dropped, nothing in a browser can use it |
+| تلوين الشفرة | كلمات اللغة، النصوص، الأرقام، التعليقات، والدوال المدمجة |
+| إكمال تلقائي | كلمات الملف وأسماء المتغيرات، وكلمات اللغة نفسها مع شرحها |
+| شرح عند المرور | وصف كل كلمة مفتاحية ودالة مدمجة مع مثال، من غير ما تشغّل أي حاجة |
+| مساعدة التوقيع | بتظهر معاملات الدالة وأنت بتكتب الأقواس |
+| تنسيق | بيشيل المسافات الزايدة ويضغط السطور الفاضية، وبيشتغل عند الحفظ |
+| تشخيصات | بتنبّهك لو سطر جوه بلوك مش متزحزح |
+| مقاطع كود | 36 مقطع: دوال، شروط، حلقات، أصناف، حاول وخلل، نصوص منسقة |
+| ثيم وأيقونات | ثيم الف الليلي وأيقونة لملفات `.alif` |
+| معاينة من اليمين لليسار | لوحة جنب الملف بتعرض كل سطر باتجاهه الصح |
 
-Two fixes while porting:
+## الاستخدام
 
-- `diagnostics.js` called `checkTemplateSyntax()`, whose definition is commented out in the
-  original, so the first diagnostics run would have thrown. The call is gone.
-- `hoverProvider.js` now returns early when the cursor is not on a word, instead of calling
-  `document.getText(undefined)` and reading the whole document.
+1. ثبّت الإضافة.
+2. افتح أي ملف `.alif`، أو نفّذ `الف: افتح مثال` من لوحة الأوامر.
+3. `Alt+Shift+P` بيفتح معاينة من اليمين لليسار جنب الملف.
+4. `Alt+Shift+R` بيشغّل الملف لو مفسّر الف متثبت على جهازك.
 
-Added: `الف: افتح مثال` (`alt+shift+a`), which opens an untitled Alif document. A browser
-build has no folder to open, so this is how the language support is visible straight away.
+## الاتجاه من اليمين لليسار
 
-Everything else — grammar, snippets, theme, icon theme, menus, keybinding — is the original
-manifest, minus the desktop-only `alif.previewScripts` contribution.
+فيه طريقتين، والفرق بينهم مهم:
+
+- **معاينة من اليمين لليسار** (`Alt+Shift+P`): بتفتح لوحة جنب الملف وكل سطر فيها بياخد اتجاهه لوحده، فالسطر العربي من اليمين والسطر الإنجليزي من الشمال. شغالة في أي نسخة من VS Code، في الديسكتوب وفي المتصفح، وبتتحدث وأنت بتكتب.
+- **اتجاه النص جوه المحرر نفسه** (`editor.rtlAutoDetect`): بيخلي المحرر يعرض كل سطر عربي من اليمين، وبيحتاج نسخة المحرر المعدّلة اللي فيها الباتش. النسخة العادية من VS Code ما فيهاش الخيار ده، والإضافة بتقول كده مرة واحدة وتشتغل عادي في باقي الميزات.
+
+## الإعدادات
+
+| الإعداد | الافتراضي | المعنى |
+| --- | --- | --- |
+| `alif.interpreterPath` | `alif` | مسار مفسّر الف، بيتستخدم في أمر التشغيل على الديسكتوب |
+
+## التشغيل
+
+أمر `الف: تشغيل الملف` بيفتح طرفية وبيشغّل `alif` على الملف. ده على الديسكتوب بس، لأن المتصفح مش بيقدر يشغّل برامج. جوه المتصفح الأمر بيقول كده وبيقف، وباقي الإضافة شغالة زي ما هي.
+
+## المتصفح
+
+الإضافة إضافة ويب: بتشتغل في نسخة VS Code اللي جوه المتصفح زي الديسكتوب، ما عدا التشغيل. مفيش أي حاجة بتتقرأ من القرص بره مساحة العمل، ومفيش أي عملية بتتنفذ على الجهاز.
+
+## الوثائق
+
+- اللغة: [aliflang.org](https://aliflang.org)
+- الكود المصدري: [instinct-skepr/alif-vscode-web](https://github.com/instinct-skepr/alif-vscode-web/tree/main/extensions/alif)
+- المشاكل والاقتراحات: [issues](https://github.com/instinct-skepr/alif-vscode-web/issues)
+
+## الترخيص
+
+MIT، شوف [LICENSE](LICENSE).

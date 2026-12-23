@@ -1,3 +1,6 @@
 .vscode/**
 **/*.map
 test/**
+app.defaults.json
+DEVELOPING.md
+imgs/AlifLogo.png

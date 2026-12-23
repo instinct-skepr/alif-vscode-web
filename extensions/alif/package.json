@@ -1,19 +1,24 @@
 {
   "name": "aliflang",
-  "displayName": "الف",
-  "description": "إضافة لغة الف: تلوين، إكمال، تنسيق، تشخيصات، وتحويل اتجاه النص للعربية. نسخة الويب.",
+  "displayName": "Alif: لغة الف (Arabic programming language)",
+  "description": "Alif (الف) language support: syntax highlighting, hover docs, completion, signature help, formatting, diagnostics, snippets, a dark theme, file icons and a right-to-left preview. لغة برمجة عربية.",
   "publisher": "skepr",
-  "version": "0.6.7",
+  "version": "0.7.0",
   "license": "MIT",
+  "icon": "imgs/icon.png",
+  "homepage": "https://aliflang.org",
   "repository": {
     "type": "git",
-    "url": "https://github.com/iskepr/AlifExtension.git"
+    "url": "https://github.com/instinct-skepr/alif-vscode-web.git",
+    "directory": "extensions/alif"
   },
-  "icon": "imgs/AlifLogo.png",
+  "bugs": {
+    "url": "https://github.com/instinct-skepr/alif-vscode-web/issues"
+  },
   "main": "./src/web.js",
   "browser": "./src/web.js",
   "engines": {
-    "vscode": "^1.50.0"
+    "vscode": "^1.55.0"
   },
   "categories": [
     "Programming Languages",
@@ -26,33 +31,115 @@
     "aliflang",
     "الف",
     "arabic",
-    "ar",
     "arabic programming language",
-    "rtl"
+    "rtl",
+    "right-to-left",
+    "bidi",
+    "ar"
   ],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "activationEvents": [
     "onLanguage:alif",
     "onCommand:alif.runCode",
     "onCommand:alif.openSample",
+    "onCommand:alif.previewRtl",
+    "onCommand:alif.formatDocument",
     "onCommand:rtl-alif.rtl"
   ],
   "contributes": {
     "commands": [
       {
         "command": "alif.runCode",
-        "title": "تشغيل الف",
-        "icon": "$(run)"
+        "title": "تشغيل الملف",
+        "category": "Alif",
+        "icon": "$(play)"
+      },
+      {
+        "command": "alif.previewRtl",
+        "title": "معاينة من اليمين لليسار",
+        "category": "Alif",
+        "icon": "$(preview)"
       },
       {
         "command": "rtl-alif.rtl",
-        "title": "من اليمين لليسار",
-        "icon": "$(debug-step-over)"
+        "title": "تبديل اتجاه النص",
+        "category": "Alif",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "alif.formatDocument",
+        "title": "نسّق الملف",
+        "category": "Alif",
+        "icon": "$(wand)"
       },
       {
         "command": "alif.openSample",
-        "title": "الف: افتح مثال"
+        "title": "افتح مثال",
+        "category": "Alif"
       }
     ],
+    "keybindings": [
+      {
+        "command": "alif.runCode",
+        "key": "alt+shift+r",
+        "mac": "alt+shift+r",
+        "when": "editorLangId == alif"
+      },
+      {
+        "command": "alif.previewRtl",
+        "key": "alt+shift+p",
+        "mac": "alt+shift+p",
+        "when": "editorLangId == alif"
+      },
+      {
+        "command": "alif.openSample",
+        "key": "alt+shift+a",
+        "mac": "alt+shift+a"
+      }
+    ],
+    "menus": {
+      "editor/title/run": [
+        {
+          "command": "alif.runCode",
+          "when": "editorLangId == alif",
+          "group": "0_alif"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "alif.previewRtl",
+          "when": "editorLangId == alif",
+          "group": "navigation@1"
+        },
+        {
+          "command": "rtl-alif.rtl",
+          "when": "editorLangId == alif",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "alif.runCode",
+          "when": "editorLangId == alif",
+          "group": "alif@1"
+        },
+        {
+          "command": "alif.formatDocument",
+          "when": "editorLangId == alif",
+          "group": "alif@2"
+        },
+        {
+          "command": "alif.previewRtl",
+          "when": "editorLangId == alif",
+          "group": "alif@3"
+        }
+      ]
+    },
     "iconThemes": [
       {
         "id": "alif",
@@ -90,88 +177,36 @@
         "path": "./src/syntaxes/alif.tmLanguage.json"
       }
     ],
-    "keybindings": [
-      {
-        "command": "alif.runCode",
-        "key": "alt+shift+r",
-        "mac": "alt+shift+r",
-        "when": "editorLangId == alif"
-      },
-      {
-        "command": "alif.openSample",
-        "key": "alt+shift+a",
-        "mac": "alt+shift+a"
-      }
-    ],
-    "menus": {
-      "editor/title/run": [
-        {
-          "command": "alif.runCode",
-          "when": "editorLangId == alif",
-          "group": "0_run"
-        }
-      ],
-      "editor/context": [
-        {
-          "command": "alif.runCode",
-          "when": "editorLangId == alif",
-          "group": "0_run"
-        }
-      ],
-      "editor/title": [
-        {
-          "command": "rtl-alif.rtl",
-          "when": "editorLangId == alif",
-          "group": "0_alif"
-        }
-      ]
-    },
     "snippets": [
       {
         "language": "alif",
         "path": "./src/snippets/alif.json"
       }
     ],
+    "configuration": {
+      "title": "Alif",
+      "properties": {
+        "alif.interpreterPath": {
+          "type": "string",
+          "default": "alif",
+          "scope": "machine-overridable",
+          "markdownDescription": "مسار مفسّر الف. الافتراضي `alif` يعني إنه موجود في `PATH`. بيتستخدم في أمر \"تشغيل الملف\" على الديسكتوب بس."
+        }
+      }
+    },
     "configurationDefaults": {
-      "explorer.confirmDragAndDrop": false,
-      "explorer.confirmPasteNative": false,
-      "files.autoSave": "afterDelay",
-      "editor.quickSuggestions": {
-        "strings": "on"
-      },
-      "editor.guides.bracketPairs": true,
-      "editor.bracketPairColorization.enabled": false,
-      "editor.guides.highlightActiveIndentation": false,
-      "editor.largeFileOptimizations": false,
-      "editor.occurrencesHighlight": "off",
-      "editor.copyWithSyntaxHighlighting": false,
-      "editor.unicodeHighlight.ambiguousCharacters": false,
-      "editor.unicodeHighlight.nonBasicASCII": false,
-      "editor.unicodeHighlight.invisibleCharacters": false,
-      "editor.formatOnSave": true,
-      "editor.minimap.enabled": false,
-      "editor.stickyScroll.enabled": false,
-      "editor.tabSize": 2,
-      "editor.fontFamily": "'MiSans Arabic', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', Consolas, 'Courier New', monospace",
-      "editor.fontSize": 15,
-      "editor.fontWeight": "450",
-      "[markdown]": {
-        "editor.wordWrap": "off"
-      },
-      "git.openRepositoryInParentFolders": "never",
-      "debug.onTaskErrors": "debugAnyway",
-      "workbench.editor.empty.hint": "hidden",
-      "workbench.editor.showTabs": "none",
-      "workbench.activityBar.location": "top",
-      "workbench.sideBar.location": "right",
-      "workbench.navigationControl.enabled": false,
-      "workbench.panel.showLabels": false,
-      "workbench.startupEditor": "none",
-      "workbench.colorTheme": "Abyss",
-      "terminal.integrated.fontFamily": "'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace",
-      "terminal.integrated.stickyScroll.enabled": false,
       "[alif]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.formatOnSave": true,
         "editor.minimap.enabled": false,
+        "editor.quickSuggestions": {
+          "strings": "on"
+        },
+        "editor.fontFamily": "'MiSans Arabic', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', Consolas, 'Courier New', monospace",
+        "editor.unicodeHighlight.ambiguousCharacters": false,
+        "editor.unicodeHighlight.nonBasicASCII": false,
+        "editor.unicodeHighlight.invisibleCharacters": false,
         "editor.rtlAutoDetect": true,
         "editor.rtlGutter": true
       }
