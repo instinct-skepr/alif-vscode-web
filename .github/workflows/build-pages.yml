@@ -280,8 +280,12 @@ jobs:
       - name: Smoke test the app
         run: |
           set -x
-          ./VSCode-linux-x64/bin/code --no-sandbox --version || xvfb-run -a ./VSCode-linux-x64/bin/code --no-sandbox --version
-          xvfb-run -a ./VSCode-linux-x64/bin/code --no-sandbox --list-extensions --show-versions | tee extensions.txt
+          # مفيش bin/code في الأرشيف (ده بيتعمل من الـ installer)؛ اللي موجود ./code في الجذر
+          ls -la VSCode-linux-x64 | head -20
+          CODE_BIN=./VSCode-linux-x64/code
+          [ -x "$CODE_BIN" ] || CODE_BIN=./VSCode-linux-x64/bin/code
+          "$CODE_BIN" --no-sandbox --version || xvfb-run -a "$CODE_BIN" --no-sandbox --version
+          xvfb-run -a "$CODE_BIN" --no-sandbox --list-extensions --show-versions | tee extensions.txt
           grep -i "skepr.aliflang" extensions.txt
           # الرتل والمارجن لازم يكونوا جوه البيلد نفسه
           grep -rl "rtlAutoDetect" VSCode-linux-x64/resources/app/out | head -3
@@ -387,6 +391,17 @@ jobs:
           pnpm --version
           pnpm install --frozen-lockfile
 
+      - name: Put signtool on PATH
+        shell: pwsh
+        run: |
+          # البيلد بينده signtool.exe قبل rcedit. الأداة في Windows SDK بس مش على PATH.
+          $bin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          $tool = Get-ChildItem $bin -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.DirectoryName -like '*x64*' } | Select-Object -First 1
+          if (-not $tool) { throw 'signtool.exe not found in the Windows SDK' }
+          $tool.DirectoryName | Out-File -Append $env:GITHUB_PATH
+          Write-Host "signtool: $($tool.FullName)"
+
       - name: Use the app icon
         run: |
           # قبل البيلد، عشان الأيقونة تدخل في Code.exe نفسه
@@ -456,7 +471,7 @@ jobs:
             artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
             artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
             --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)" \
-            --notes "Code - OSS $VSCODE_VERSION with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code. Windows: unzip and run Code.exe, it is a portable build, not a setup.exe. Built from ${{ github.sha }}."
+            --notes "Code - OSS $VSCODE_VERSION with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code. Windows: unzip and run Code.exe, it is a portable build, not a setup.exe. The Windows and Linux builds are unsigned (no signing certificate), so Windows SmartScreen will warn the first time he runs it. Built from ${{ github.sha }}."
           fi
 
   deploy:
