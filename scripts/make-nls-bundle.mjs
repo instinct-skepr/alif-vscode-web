@@ -101,6 +101,131 @@ if (!bundle) {
 	process.exit(1);
 }
 
+// ---------- مانيفست الإضافة المدمجة ----------
+// المحرر المبني بيشيل نسخة من مانيفست إضافة الف جوه حزمة الـ workbench، والنسخة
+// اللي جوه نسخة المحرر قديمة، فأوامرنا وقوائمنا مش بتوصل للمتصفح. بنستبدلها
+// بالمانيفست اللي في الريبو (بعد دمج افتراضيات التطبيق) قبل التغليف.
+const ALIF_DIR = path.join(repoRoot, 'extensions', 'alif');
+
+const findObjectEnd = (text, start) => {
+	let depth = 0;
+	let inString = false;
+	let quote = '';
+	let escaped = false;
+	for (let i = start; i < text.length; i += 1) {
+		const ch = text[i];
+		if (inString) {
+			if (escaped) {
+				escaped = false;
+			} else if (ch === '\\') {
+				escaped = true;
+			} else if (ch === quote) {
+				inString = false;
+			}
+			continue;
+		}
+		if (ch === '"' || ch === "'" || ch === '`') {
+			inString = true;
+			quote = ch;
+			continue;
+		}
+		if (ch === '{') {
+			depth += 1;
+		} else if (ch === '}') {
+			depth -= 1;
+			if (depth === 0) {
+				return i;
+			}
+		}
+	}
+	return -1;
+};
+
+const alifManifest = async () => {
+	const manifest = JSON.parse(await readFile(path.join(ALIF_DIR, 'package.json'), 'utf8'));
+	const defaultsPath = path.join(ALIF_DIR, 'app.defaults.json');
+	if (isFile(defaultsPath)) {
+		const appDefaults = JSON.parse(await readFile(defaultsPath, 'utf8'));
+		manifest.contributes = manifest.contributes || {};
+		manifest.contributes.configurationDefaults = Object.assign(
+			{},
+			manifest.contributes.configurationDefaults || {},
+			appDefaults
+		);
+	}
+	if (!manifest.browser) {
+		console.error('alif: مانيفست الإضافة مش فيه browser entry، فالنسخة اللي في المتصفح هتتخطى');
+		process.exit(1);
+	}
+	return manifest;
+};
+
+const rewriteBuiltinManifest = async () => {
+	const buildRoot = path.dirname(bundle);
+	const targets = [
+		path.join(buildRoot, 'vs', 'workbench', 'workbench.web.main.internal.js'),
+		path.join(buildRoot, 'vs', 'code', 'browser', 'workbench', 'workbench.js'),
+		path.join(buildRoot, 'vs', 'sessions', 'sessions.web.main.internal.js'),
+		path.join(path.dirname(buildRoot), 'vs', 'workbench', 'workbench.web.main.internal.js'),
+	];
+	const manifest = await alifManifest();
+	const replacement = JSON.stringify(manifest);
+	let rewritten = 0;
+	let matched = 0;
+	for (const target of targets) {
+		if (!isFile(target)) {
+			continue;
+		}
+		const text = await readFile(target, 'utf8');
+		const marks = [];
+		let from = 0;
+		for (;;) {
+			const at = text.indexOf('extensionPath:"alif"', from);
+			if (at === -1) {
+				break;
+			}
+			marks.push(at);
+			from = at + 1;
+		}
+		if (marks.length === 0) {
+			continue;
+		}
+		if (marks.length > 1) {
+			console.error(`alif: لقيت ${marks.length} مانيفست للإضافة في ${target}، والمتوقع واحد. مش بنكتب حاجة.`);
+			process.exit(1);
+		}
+		const key = text.indexOf('packageJSON:{', marks[0]);
+		if (key === -1) {
+			console.error(`alif: مفيش packageJSON بعد extensionPath:"alif" في ${target}`);
+			process.exit(1);
+		}
+		const open = key + 'packageJSON:'.length;
+		const end = findObjectEnd(text, open);
+		if (end === -1) {
+			console.error(`alif: مقدرتش أحدد آخر مانيفست الإضافة في ${target}`);
+			process.exit(1);
+		}
+		matched += 1;
+		if (text.slice(open, end + 1) === replacement) {
+			console.log(`alif: مانيفست الإضافة في ${path.basename(target)} مطابق للريبو خلاص`);
+			continue;
+		}
+		await writeFile(target, text.slice(0, open) + replacement + text.slice(end + 1), 'utf8');
+		rewritten += 1;
+		console.log(`alif: كتبت مانيفست الإضافة في ${path.basename(target)} (${manifest.contributes.commands.length} أمر)`);
+	}
+	if (matched === 0) {
+		console.error('alif: مفيش مانيفست إضافة مدمج في أي حزمة workbench، فالبناء ده هيطلع بمانيفست قديم.');
+		for (const target of targets) {
+			console.error(`  - ${target}`);
+		}
+		process.exit(1);
+	}
+	console.log(`alif: مانيفست الإضافة: ${matched} حزمة، اتكتب ${rewritten}`);
+};
+
+await rewriteBuiltinManifest();
+
 const source = await readFile(bundle, 'utf8');
 const match = /globalThis\._VSCODE_NLS_MESSAGES\s*=\s*(\[[\s\S]*?\]);/.exec(source);
 if (!match) {
