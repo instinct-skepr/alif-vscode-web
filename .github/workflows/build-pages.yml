@@ -124,6 +124,20 @@ jobs:
       - name: Add the Alif extension as a built-in extension
         run: |
           cp -r extensions/alif vscode/extensions/alif
+          cp -r extensions/vscode-language-pack-ar vscode/extensions/vscode-language-pack-ar
+          # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
+          # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
+          node -e '
+            const fs = require("fs");
+            const file = "./vscode/extensions/alif/package.json";
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const appDefaults = JSON.parse(fs.readFileSync("./extensions/alif/app.defaults.json", "utf8"));
+            manifest.contributes.configurationDefaults = Object.assign(
+              {}, manifest.contributes.configurationDefaults || {}, appDefaults
+            );
+            fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+            console.log("alif: app defaults merged:", Object.keys(appDefaults).length, "keys");
+          '
           # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
           # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
           node -e '
@@ -196,6 +210,33 @@ jobs:
           done
           du -sh vscode-web
           du -sb vscode-web
+
+      - name: Trim the web build
+        run: |
+          # الأرقام مقاسة على ناتج 1.151.1، والمجموع بيطلع في الآخر
+          test -f vscode-web/out/vs/code/browser/workbench/workbench.js
+          # 26.8MB: نفس الباندل متبني مرتين، والصفحة بتحمّل نسخة واحدة
+          rm -f vscode-web/out/vs/workbench/workbench.web.main.internal.js
+          rm -f vscode-web/out/vs/workbench/workbench.web.main.internal.css
+          # 49MB: واجهة sessions، مدخل لوحده ومفيش حاجة بتوصله
+          rm -rf vscode-web/out/vs/sessions
+          # 6.2MB: ملفات nls اللي بتتقري وقت البناء بس؛ الوقتي بيحمّل nls.messages.js
+          rm -f vscode-web/out/nls.metadata.json
+          rm -f vscode-web/out/nls.keys.json
+          rm -f vscode-web/out/nls.messages.json
+          # 67MB: سيرفرات لغات مش بتخص الف
+          for ext in typescript-language-features html-language-features css-language-features \
+                     markdown-language-features mermaid-markdown-features markdown-math latex; do
+            rm -rf "vscode-web/extensions/$ext"
+          done
+          du -sh vscode-web
+          du -sb vscode-web
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نصوص المحرر نفسه (مش نصوص الإضافات) لازم تتولد من حزمة اللغة،
+          # وإلا الواجهة تفضل إنجليزي مهما كانت اللغة المختارة
+          node scripts/make-nls-bundle.mjs vscode-web extensions/vscode-language-pack-ar/translations/main.i18n.json
 
       - name: Assemble the static site
         env:
@@ -272,6 +313,20 @@ jobs:
       - name: Add the Alif extension as a built-in extension
         run: |
           cp -r extensions/alif vscode/extensions/alif
+          cp -r extensions/vscode-language-pack-ar vscode/extensions/vscode-language-pack-ar
+          # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
+          # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
+          node -e '
+            const fs = require("fs");
+            const file = "./vscode/extensions/alif/package.json";
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const appDefaults = JSON.parse(fs.readFileSync("./extensions/alif/app.defaults.json", "utf8"));
+            manifest.contributes.configurationDefaults = Object.assign(
+              {}, manifest.contributes.configurationDefaults || {}, appDefaults
+            );
+            fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+            console.log("alif: app defaults merged:", Object.keys(appDefaults).length, "keys");
+          '
           # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
           # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
           node -e '
@@ -352,6 +407,33 @@ jobs:
           grep -rl "rtlAutoDetect" VSCode-linux-x64/resources/app/out | head -3
           grep -rl "rtlGutter" VSCode-linux-x64/resources/app/out | head -3
 
+      - name: Glass stylesheet and Arabic locale
+        run: |
+          # نفس styles/glass.css اللي الصفحة بتحقنه، بيتلزق في CSS المحرر قبل التغليف
+          css=$(find . -maxdepth 8 -path '*resources/app/out/vs/workbench/workbench.desktop.main.css' | head -1)
+          if [ -z "$css" ]; then echo "no workbench.desktop.main.css found"; exit 1; fi
+          echo "appending to $css"
+          cat styles/glass.css >> "$css"
+          grep -c "background-attachment" "$css"
+          # اللغة العربية افتراضي في مشغل لينكس، من غير ما نتغلب على --locale بتاع المستخدم
+          launcher=$(find . -maxdepth 4 -path '*/bin/code-oss' -type f | head -1)
+          if [ -z "$launcher" ]; then echo "no bin/code-oss launcher found"; exit 1; fi
+          echo "patching $launcher"
+          sed -i 's#^ELECTRON_RUN_AS_NODE=1 "\$ELECTRON" "\$CLI" "\$@"$#LOCALE_ARG=""; case " \$* " in *" --locale "*) ;; *) LOCALE_ARG="--locale ar" ;; esac; ELECTRON_RUN_AS_NODE=1 "\$ELECTRON" "\$CLI" \$LOCALE_ARG "\$@"#' "$launcher"
+          grep -q "locale ar" "$launcher" || { echo "the launcher was not patched"; exit 1; }
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نفس التوليد للديسكتوب. لو البيلد مش فيه nls.keys.json، الحزمة نفسها
+          # هي اللي بتترجم نصوص المحرر على الديسكتوب، فبنقول كده ونكمل
+          for dir in $(find . -maxdepth 3 -path '*/resources/app' -type d); do
+            if [ -f "$dir/out/nls.keys.json" ]; then
+              node scripts/make-nls-bundle.mjs "$dir" extensions/vscode-language-pack-ar/translations/main.i18n.json
+            else
+              echo "no nls.keys.json in $dir, the language pack covers the core strings on desktop"
+            fi
+          done
+
       - name: Package the app
         run: tar -czf VSCode-linux-x64.tar.gz -C "$GITHUB_WORKSPACE" VSCode-linux-x64 && ls -la VSCode-linux-x64.tar.gz
 
@@ -427,6 +509,20 @@ jobs:
       - name: Add the Alif extension as a built-in extension
         run: |
           cp -r extensions/alif vscode/extensions/alif
+          cp -r extensions/vscode-language-pack-ar vscode/extensions/vscode-language-pack-ar
+          # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
+          # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
+          node -e '
+            const fs = require("fs");
+            const file = "./vscode/extensions/alif/package.json";
+            const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+            const appDefaults = JSON.parse(fs.readFileSync("./extensions/alif/app.defaults.json", "utf8"));
+            manifest.contributes.configurationDefaults = Object.assign(
+              {}, manifest.contributes.configurationDefaults || {}, appDefaults
+            );
+            fs.writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+            console.log("alif: app defaults merged:", Object.keys(appDefaults).length, "keys");
+          '
           # الافتراضيات دي بتاعة التطبيق مش بتاعة الإضافة: بتتدمج في النسخة المدمجة بس،
           # عشان اللي يثبّت الإضافة من Open VSX ما يتغيرش محرره كله
           node -e '
@@ -503,6 +599,26 @@ jobs:
           test -d VSCode-win32-x64/resources/app/extensions/alif
           grep -rl "rtlAutoDetect" VSCode-win32-x64/resources/app/out | head -3
           grep -rl "rtlGutter" VSCode-win32-x64/resources/app/out | head -3
+
+      - name: Glass stylesheet
+        run: |
+          css=$(find . -maxdepth 8 -path '*resources/app/out/vs/workbench/workbench.desktop.main.css' | head -1)
+          if [ -z "$css" ]; then echo "no workbench.desktop.main.css found"; exit 1; fi
+          echo "appending to $css"
+          cat styles/glass.css >> "$css"
+          grep -c "background-attachment" "$css"
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نفس التوليد للديسكتوب. لو البيلد مش فيه nls.keys.json، الحزمة نفسها
+          # هي اللي بتترجم نصوص المحرر على الديسكتوب، فبنقول كده ونكمل
+          for dir in $(find . -maxdepth 3 -path '*/resources/app' -type d); do
+            if [ -f "$dir/out/nls.keys.json" ]; then
+              node scripts/make-nls-bundle.mjs "$dir" extensions/vscode-language-pack-ar/translations/main.i18n.json
+            else
+              echo "no nls.keys.json in $dir, the language pack covers the core strings on desktop"
+            fi
+          done
 
       - name: Package the app
         run: 7z a VSCode-win32-x64.zip ./VSCode-win32-x64 && ls -la VSCode-win32-x64.zip
