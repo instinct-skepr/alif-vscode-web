@@ -1,0 +1,72 @@
+name: Do the patches still apply to the latest stable?
+
+# Runs on its own, away from the build, so a break shows up before he hits it:
+# if VS Code ships a release that moves the code our patches touch, this goes red the
+# next morning with the patch and the file named in the log.
+
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VSCODE_REPO: microsoft/vscode
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout this repository
+        uses: actions/checkout@v4
+
+      - name: Ask Microsoft for the current stable build
+        id: stable
+        run: |
+          set -euo pipefail
+          json=$(curl -sSL --retry 3 --max-time 30 https://update.code.visualstudio.com/api/update/linux-x64/stable/latest)
+          version=$(echo "$json" | jq -r '.productVersion')
+          commit=$(echo "$json" | jq -r '.version')
+          if ! echo "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error title=No stable commit::The update endpoint did not return a commit."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Latest stable: **$version** (\`$commit\`)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout VS Code ${{ steps.stable.outputs.version }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.VSCODE_REPO }}
+          ref: ${{ steps.stable.outputs.commit }}
+          path: vscode
+          fetch-depth: 1
+
+      - name: Apply the patches
+        working-directory: vscode
+        env:
+          VSCODE_VERSION: ${{ steps.stable.outputs.version }}
+        run: |
+          set -uo pipefail
+          failed=0
+          for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
+            name=$(basename "$patch")
+            echo "::group::applying $name"
+            if git apply --verbose "$patch"; then
+              echo "ok: $name"
+              echo "- \`$name\` applies" >> "$GITHUB_STEP_SUMMARY"
+            else
+              failed=1
+              echo "::error title=Patch $name does not apply::VS Code $VSCODE_VERSION moved and $name no longer applies. Re-apply it by hand and regenerate the patch. The output above names the file and the hunk."
+              git apply --check --verbose "$patch" 2>&1 | head -40
+              echo "- \`$name\` **FAILS**" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "::endgroup::"
+          done
+          if [ "$failed" != 0 ]; then
+            exit 1
+          fi

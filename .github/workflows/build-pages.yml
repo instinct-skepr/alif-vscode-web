@@ -1,17 +1,25 @@
-name: Build and deploy Alif VS Code (web)
+name: Build and deploy Alif (web, Linux, Windows)
 
-# Builds Code - OSS for the browser with:
+# Builds Code - OSS for the browser and for the desktop with:
 #   - patches/0001-rtl-autodetect.patch  (RTL per-line detection, from microsoft/vscode#311934)
-#   - extensions/alif                    (the Alif extension, wired in as a built-in web extension)
-# and publishes the static output to GitHub Pages.
+#   - patches/0002-web-workbench-shell-entry.patch
+#   - patches/0003-browser-workspace-folder.patch
+#   - patches/0004-rtl-gutter.patch
+#   - extensions/alif                    (the Alif extension, wired in as a built-in extension)
+# and publishes the web build to GitHub Pages plus one release with the web, Linux and
+# Windows artefacts.
 #
-# The commands below are the ones microsoft/vscode's own web pipeline runs
-# (build/azure-pipelines/web/product-build-web.yml): npm ci, `gulp core-ci`,
-# `gulp vscode-web-min-ci`.
+# The VS Code commit is NOT pinned here: the `resolve` job asks Microsoft's own stable
+# update endpoint for the current stable and everything builds from that commit. If a patch
+# no longer applies, the job fails naming the patch and the file, and no release is
+# published.
 
 on:
   push:
     branches: [main]
+  # كل يوم بدرّي على أحدث إصدار مستقر، عشان البيلد يلحق VS Code لوحده
+  schedule:
+    - cron: '41 4 * * *'
   workflow_dispatch:
 
 permissions:
@@ -25,11 +33,51 @@ concurrency:
 
 env:
   VSCODE_REPO: microsoft/vscode
-  # The PR's own base commit. microsoft/vscode#311934 applies here with no fuzz.
-  VSCODE_COMMIT: 75e4978cdbc37121e6f2f75b49035c5d6b25bedc
 
 jobs:
+  # Which VS Code are we building today?
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.stable.outputs.commit }}
+      version: ${{ steps.stable.outputs.version }}
+      skip: ${{ steps.stable.outputs.skip }}
+    steps:
+      - name: Ask Microsoft for the current stable build
+        id: stable
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          json=$(curl -sSL --retry 3 --max-time 30 https://update.code.visualstudio.com/api/update/linux-x64/stable/latest)
+          echo "$json"
+          version=$(echo "$json" | jq -r '.productVersion')
+          commit=$(echo "$json" | jq -r '.version')
+          if ! echo "$commit" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error title=No stable commit::The update endpoint did not return a commit, refusing to build."
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+          # البيلد المجدول ميعيدش بناء نفس الحاجة: لازم الكود بتاعنا يكون اتغير
+          # أو VS Code يكون طلع إصدار جديد، وإلا آخر ريلز ناجح بيفضل زي ما هو.
+          skip=false
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            last_sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-pages.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].head_sha' 2>/dev/null || echo "")
+            release_name=$(gh release view alif-latest --json name --jq '.name' 2>/dev/null || echo "")
+            echo "last green head_sha: $last_sha / release: $release_name"
+            if [ "$last_sha" = "$GITHUB_SHA" ] && echo "$release_name" | grep -q "$version"; then
+              skip=true
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+          echo "skip build: $skip" >> "$GITHUB_STEP_SUMMARY"
+          echo "VS Code stable: **$version** (\`$commit\`)" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -41,28 +89,41 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h /
 
-      - name: Checkout VS Code at the pinned commit
+      - name: Checkout VS Code ${{ needs.resolve.outputs.version }}
         uses: actions/checkout@v4
         with:
           repository: ${{ env.VSCODE_REPO }}
-          ref: ${{ env.VSCODE_COMMIT }}
+          ref: ${{ needs.resolve.outputs.commit }}
           path: vscode
           fetch-depth: 1
 
       - name: Apply the patches
         working-directory: vscode
+        env:
+          VSCODE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
+          set -uo pipefail
+          failed=0
           for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
-            echo "applying $(basename "$patch")"
-            git apply --verbose "$patch"
+            name=$(basename "$patch")
+            echo "::group::applying $name"
+            if git apply --verbose "$patch"; then
+              echo "ok: $name"
+            else
+              failed=1
+              echo "::error title=Patch $name does not apply::VS Code $VSCODE_VERSION has moved and $name no longer applies. Re-apply it by hand against the new upstream commit and regenerate it. The output above names the file and the hunk that failed."
+              git apply --check --verbose "$patch" 2>&1 | head -40
+            fi
+            echo "::endgroup::"
           done
+          if [ "$failed" != 0 ]; then
+            echo "Refusing to build an editor with patches missing."
+            exit 1
+          fi
 
       - name: Add the Alif extension as a built-in extension
         run: |
           cp -r extensions/alif vscode/extensions/alif
-          # The web build only packages built-in extensions whose manifest has a
-          # browser entry (build/lib/extensions.ts isWebExtension), so fail loudly
-          # here rather than shipping a site without the extension.
           node -e '
             const manifest = require("./vscode/extensions/alif/package.json");
             if (!manifest.browser) { throw new Error("alif: no browser entry, the web build would skip it"); }
@@ -95,7 +156,7 @@ jobs:
 
       - name: Assemble the static site
         env:
-          VSCODE_COMMIT: ${{ env.VSCODE_COMMIT }}
+          VSCODE_COMMIT: ${{ needs.resolve.outputs.commit }}
         run: node scripts/make-static-site.mjs vscode-web site
 
       - name: Upload the site as an artifact
@@ -116,12 +177,12 @@ jobs:
         with:
           path: site
 
-  # نفس البيلد بس لنسخة لينكس: أرشيف يتفك ويشتغل من غير تثبيت، مرفوع على Release ثابت.
+  # Linux: أرشيف يتفك ويشتغل من غير تثبيت.
   linux:
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 150
-    permissions:
-      contents: write
     env:
       NODE_OPTIONS: --max-old-space-size=8192
     steps:
@@ -133,29 +194,45 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h /
 
-      - name: Checkout VS Code at the pinned commit
+      - name: Checkout VS Code ${{ needs.resolve.outputs.version }}
         uses: actions/checkout@v4
         with:
           repository: ${{ env.VSCODE_REPO }}
-          ref: ${{ env.VSCODE_COMMIT }}
+          ref: ${{ needs.resolve.outputs.commit }}
           path: vscode
           fetch-depth: 1
 
       - name: Apply the patches
         working-directory: vscode
+        env:
+          VSCODE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
+          set -uo pipefail
+          failed=0
           for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
-            echo "applying $(basename "$patch")"
-            git apply --verbose "$patch"
+            name=$(basename "$patch")
+            echo "::group::applying $name"
+            if git apply --verbose "$patch"; then
+              echo "ok: $name"
+            else
+              failed=1
+              echo "::error title=Patch $name does not apply::VS Code $VSCODE_VERSION has moved and $name no longer applies. Re-apply it by hand against the new upstream commit and regenerate it. The output above names the file and the hunk that failed."
+              git apply --check --verbose "$patch" 2>&1 | head -40
+            fi
+            echo "::endgroup::"
           done
+          if [ "$failed" != 0 ]; then
+            echo "Refusing to build an editor with patches missing."
+            exit 1
+          fi
 
       - name: Add the Alif extension as a built-in extension
         run: |
           cp -r extensions/alif vscode/extensions/alif
           node -e '
             const manifest = require("./vscode/extensions/alif/package.json");
-            if (!manifest.browser && !manifest.main) { throw new Error("alif: no entry point"); }
-            console.log("alif", manifest.publisher + "." + manifest.name, "->", manifest.browser ?? manifest.main);
+            if (!manifest.main) { throw new Error("alif: no main entry, the desktop build would skip it"); }
+            console.log("alif", manifest.publisher + "." + manifest.name, "->", manifest.main);
           '
 
       - uses: actions/setup-node@v4
@@ -207,6 +284,8 @@ jobs:
 
   # ويندوز: نفس الحاجة بس على رانر ويندوز، والنتيجة zip يتفك ويتشغل (مش setup.exe).
   windows:
+    needs: resolve
+    if: needs.resolve.outputs.skip != 'true'
     runs-on: windows-latest
     timeout-minutes: 150
     env:
@@ -215,6 +294,15 @@ jobs:
       run:
         shell: bash
     steps:
+      # ويندوز بيعمل checkout بـ CRLF افتراضيًا، والباتشات بتاعتنا LF،
+      # فمن غير السطرين دول كل باتش بيفشل بـ "patch does not apply".
+      - name: Use LF line endings
+        shell: bash
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+          git config --global --get core.autocrlf
+
       - name: Checkout this repository
         uses: actions/checkout@v4
 
@@ -224,21 +312,37 @@ jobs:
           Remove-Item -Recurse -Force C:\hostedtoolcache\windows\Java_*, C:\Android -ErrorAction SilentlyContinue
           Get-PSDrive C | Select-Object Used,Free
 
-      - name: Checkout VS Code at the pinned commit
+      - name: Checkout VS Code ${{ needs.resolve.outputs.version }}
         uses: actions/checkout@v4
         with:
           repository: ${{ env.VSCODE_REPO }}
-          ref: ${{ env.VSCODE_COMMIT }}
+          ref: ${{ needs.resolve.outputs.commit }}
           path: vscode
           fetch-depth: 1
 
       - name: Apply the patches
         working-directory: vscode
+        env:
+          VSCODE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
+          set -uo pipefail
+          failed=0
           for patch in "$GITHUB_WORKSPACE"/patches/*.patch; do
-            echo "applying $(basename "$patch")"
-            git apply --verbose "$patch"
+            name=$(basename "$patch")
+            echo "::group::applying $name"
+            if git apply --verbose "$patch"; then
+              echo "ok: $name"
+            else
+              failed=1
+              echo "::error title=Patch $name does not apply::VS Code $VSCODE_VERSION has moved and $name no longer applies. Re-apply it by hand against the new upstream commit and regenerate it. The output above names the file and the hunk that failed."
+              git apply --check --verbose "$patch" 2>&1 | head -40
+            fi
+            echo "::endgroup::"
           done
+          if [ "$failed" != 0 ]; then
+            echo "Refusing to build an editor with patches missing."
+            exit 1
+          fi
 
       - name: Add the Alif extension as a built-in extension
         run: |
@@ -294,7 +398,8 @@ jobs:
 
   # الريلز بيتعمل بس لما التلاتة ينجحوا، عشان مفيش ريلز ناقص يتنشر.
   release:
-    needs: [build, linux, windows]
+    needs: [resolve, build, linux, windows]
+    if: needs.resolve.outputs.skip != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -313,14 +418,25 @@ jobs:
       - name: Publish one release with all three
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VSCODE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
-          gh release delete alif-latest --yes --cleanup-tag || true
+          # مفيش حذف: الريلز القديم بيفضل موجود لحد ما الملفات الجديدة ترفع مكانه
+          if gh release view alif-latest > /dev/null 2>&1; then
+            gh release upload alif-latest \
+              artifacts/alif-web.zip \
+              artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
+              artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
+              --clobber
+            gh release edit alif-latest \
+              --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)"
+          else
           gh release create alif-latest \
             artifacts/alif-web.zip \
             artifacts/VSCode-linux-x64/VSCode-linux-x64.tar.gz \
             artifacts/VSCode-win32-x64/VSCode-win32-x64.zip \
-            --title "Alif - web, Linux, Windows" \
-            --notes "Code - OSS 1.139.0 with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code. Windows: unzip and run Code.exe, it is a portable build, not a setup.exe. Built from ${{ github.sha }}."
+            --title "Alif - web, Linux, Windows (VS Code $VSCODE_VERSION)" \
+            --notes "Code - OSS $VSCODE_VERSION with the Alif extension, per-line RTL, the gutter on the right and the browser workspace. Same editor in all three. Web: unzip and serve it, or use the GitHub Pages site. Linux: untar and run ./VSCode-linux-x64/code. Windows: unzip and run Code.exe, it is a portable build, not a setup.exe. Built from ${{ github.sha }}."
+          fi
 
   deploy:
     needs: build
