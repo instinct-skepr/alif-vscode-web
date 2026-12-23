@@ -146,6 +146,18 @@ if (left) {
 	process.exit(1);
 }
 
+// اللغة العربية افتراضي: المحرر بيقرا اللغة المختارة من localStorage،
+// فبنحطها قبل ما يشتغل، من غير ما نتغلب على اختيار المستخدم لو اختار حاجة تانية
+const localeSeed = `<script nonce="${values.WORKBENCH_SCRIPT_NONCE}">try{if(!localStorage.getItem('vscode.nls.locale')){localStorage.setItem('vscode.nls.locale','ar');localStorage.setItem('vscode.nls.languagePackExtensionId','skepr.vscode-language-pack-ar');}}catch(e){}</script>`;
+html = html.replace('</head>', () => localeSeed + '\n</head>');
+
+// الزجاج: ستايل واحد بيتحط في الصفحة، فمش محتاجين باتش على المحرر
+const glass = path.join(repoRoot, 'styles/glass.css');
+if (await exists(glass)) {
+	const css = await readFile(glass, 'utf8');
+	html = html.replace('</head>', () => `<style>\n${css}\n</style>\n</head>`);
+}
+
 await writeFile(path.join(dest, 'index.html'), html, 'utf8');
 await writeFile(path.join(dest, '.nojekyll'), '');
 

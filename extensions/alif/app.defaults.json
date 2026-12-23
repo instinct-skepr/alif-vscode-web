@@ -2,7 +2,9 @@
   "explorer.confirmDragAndDrop": false,
   "explorer.confirmPasteNative": false,
   "files.autoSave": "afterDelay",
-  "editor.quickSuggestions": { "strings": "on" },
+  "editor.quickSuggestions": {
+    "strings": "on"
+  },
   "editor.guides.bracketPairs": true,
   "editor.bracketPairColorization.enabled": false,
   "editor.guides.highlightActiveIndentation": false,
@@ -19,7 +21,9 @@
   "editor.fontFamily": "'MiSans Arabic', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', Consolas, 'Courier New', monospace",
   "editor.fontSize": 15,
   "editor.fontWeight": "450",
-  "[markdown]": { "editor.wordWrap": "off" },
+  "[markdown]": {
+    "editor.wordWrap": "off"
+  },
   "git.openRepositoryInParentFolders": "never",
   "debug.onTaskErrors": "debugAnyway",
   "workbench.editor.empty.hint": "hidden",
@@ -31,5 +35,6 @@
   "workbench.startupEditor": "none",
   "workbench.colorTheme": "Abyss",
   "terminal.integrated.fontFamily": "'Noto Sans Mono', 'DejaVu Sans Mono', 'Liberation Mono', monospace",
-  "terminal.integrated.stickyScroll.enabled": false
+  "terminal.integrated.stickyScroll.enabled": false,
+  "workbench.experimental.modernUI": true
 }

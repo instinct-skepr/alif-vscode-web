@@ -1,0 +1,33 @@
+{
+  "name": "vscode-language-pack-ar",
+  "displayName": "Arabic Language Pack for Alif",
+  "description": "حزمة اللغة العربية لمحرر الف. ترجمة واجهة المحرر، وبتكمل بالإنجليزي في أي نص لسه ما اتترجمش.",
+  "version": "0.1.0",
+  "publisher": "skepr",
+  "license": "MIT",
+  "engines": {
+    "vscode": "*"
+  },
+  "categories": [
+    "Language Packs"
+  ],
+  "keywords": [
+    "العربية",
+    "arabic"
+  ],
+  "contributes": {
+    "localizations": [
+      {
+        "languageId": "ar",
+        "languageName": "Arabic",
+        "localizedLanguageName": "العربية",
+        "translations": [
+          {
+            "id": "vscode",
+            "path": "./translations/main.i18n.json"
+          }
+        ]
+      }
+    ]
+  }
+}
