@@ -184,10 +184,14 @@ jobs:
 
       - name: Compile (type-check + transpile + bundle core)
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp core-ci
 
       - name: Build the web bundle
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp vscode-web-min-ci
 
       - name: Trim the web build
@@ -372,6 +376,8 @@ jobs:
 
       - name: Build the Linux x64 app
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp vscode-linux-x64-min
 
       - name: Use the app icon
