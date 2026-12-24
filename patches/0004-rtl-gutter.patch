@@ -70,7 +70,7 @@ index 56143c6..b635e22 100644
  		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
  		this._wordWrap = layoutInfo.isViewportWrapping;
  		this._contentLeft = layoutInfo.contentLeft;
-+		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth;
  		this._contentWidth = layoutInfo.contentWidth;
  		this._selectionIsEmpty = true;
  		this._focused = false;
@@ -78,7 +78,7 @@ index 56143c6..b635e22 100644
  		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
  		this._wordWrap = layoutInfo.isViewportWrapping;
  		this._contentLeft = layoutInfo.contentLeft;
-+		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth;
  		this._contentWidth = layoutInfo.contentWidth;
  		return true;
  	}
@@ -141,7 +141,7 @@ index 2edbe48..32598fb 100644
 -		this._domNode.setWidth(this._contentLeft);
 +		if (this._rtlGutter) {
 +			// الف: المارجن نفسه بيقعد على اليمين، والمحتوى بيبدأ من الشمال
-+			const marginWidth = this._glyphMarginWidth + this._lineNumbersWidth + this._decorationsWidth;
++			const marginWidth = this._glyphMarginWidth + this._lineNumbersWidth;
 +			const minimapWidth = this._minimapOnRight ? this._minimapWidth : 0;
 +			this._domNode.setLeft(this._width - marginWidth - minimapWidth);
 +			this._domNode.setWidth(marginWidth);
