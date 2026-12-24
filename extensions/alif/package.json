@@ -3,7 +3,7 @@
   "displayName": "Alif: لغة الف (Arabic programming language)",
   "description": "Alif (الف) language support: syntax highlighting, hover docs, completion, signature help, formatting, diagnostics, snippets, a dark theme, file icons and a right-to-left preview. لغة برمجة عربية.",
   "publisher": "skepr",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "license": "MIT",
   "icon": "imgs/icon.png",
   "homepage": "https://aliflang.org",

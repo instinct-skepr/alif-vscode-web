@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0] - 2026-12-24
+
+### Added
+- "Alif: تشغيل الملف" runs the active file. In the browser it runs on the playground server over its WebSocket: output in an "الف" panel, `ادخل()` asks for a line, errors jump to the line the server names, and a separator marks each run. On the desktop it runs the local interpreter from `alif.interpreterPath` (or `alif` on PATH) in a terminal, and says so instead of falling back to the server when there is none.
+- "Alif: إيقاف التشغيل" stops the browser run by closing the socket.
+
 ## [0.7.0] - 2026-12-23
 
 First release meant for the Open VSX listing.
