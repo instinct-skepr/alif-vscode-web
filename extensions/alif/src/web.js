@@ -621,6 +621,14 @@ const INPUT_GUARD = 'ادخل';
 let playgroundOutput = null;
 let playgroundSocket = null;
 let playgroundBusy = false;
+let playgroundRuns = 0;
+
+// فاصل بين تشغيل والتشغيل اللي بعده، عشان اللوحة تبان سلسلة تشغيلات مش كتلة واحدة
+function runSeparator() {
+	const now = new Date();
+	const pad = (value) => String(value).padStart(2, '0');
+	return '---------------- ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ' ----------------';
+}
 
 function playgroundChannel() {
 	if (!playgroundOutput) {
@@ -635,9 +643,6 @@ function connectPlayground(output) {
 		let tries = 0;
 		const attempt = () => {
 			tries += 1;
-			if (tries > 1) {
-				output.appendLine('محاولة اتصال رقم ' + tries + '...');
-			}
 			let settled = false;
 			const socket = new WebSocket(PLAYGROUND_URL);
 			socket.onopen = () => {
@@ -774,12 +779,14 @@ async function runInBrowser(editor) {
 		return;
 	}
 	setRunning(true);
+	if (playgroundRuns > 0) {
+		output.appendLine(runSeparator());
+	}
+	playgroundRuns += 1;
 	output.appendLine('--- تشغيل ' + (editor.document.fileName || 'ملف جديد') + ' · السيرفر ---');
 	try {
 		if (!playgroundSocket || playgroundSocket.readyState > 1) {
-			output.appendLine('بوصّل بسيرفر التشغيل... أول تشغيل بعد سكون ممكن ياخد دقيقة.');
 			playgroundSocket = await connectPlayground(output);
-			output.appendLine('اتصلنا.');
 		}
 	} catch (error) {
 		finishRun(output, 'مش قادر أوصل بسيرفر التشغيل بعد ' + PLAYGROUND_TRIES + ' محاولات. اتأكد من الإنترنت وجرب تاني.');
