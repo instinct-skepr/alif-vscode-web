@@ -168,14 +168,20 @@ const rewriteBuiltinManifest = async () => {
 		path.join(buildRoot, 'vs', 'sessions', 'sessions.web.main.internal.js'),
 		path.join(path.dirname(buildRoot), 'vs', 'workbench', 'workbench.web.main.internal.js'),
 	];
+	// بناء الديسكتوب مالوش حزمة workbench للمتصفح، فمفيش مانيفست مدمج نستبدله
+	const present = targets.filter(isFile);
+	if (present.length === 0) {
+		console.log('alif: بناء من غير حزمة workbench للمتصفح، فمفيش مانيفست مدمج. المانيفست هنا بيتقرا من مجلد الإضافة نفسه.');
+		for (const target of targets) {
+			console.log(`  - مش موجود: ${target}`);
+		}
+		return;
+	}
 	const manifest = await alifManifest();
 	const replacement = JSON.stringify(manifest);
 	let rewritten = 0;
 	let matched = 0;
-	for (const target of targets) {
-		if (!isFile(target)) {
-			continue;
-		}
+	for (const target of present) {
 		const text = await readFile(target, 'utf8');
 		const marks = [];
 		let from = 0;
@@ -215,8 +221,8 @@ const rewriteBuiltinManifest = async () => {
 		console.log(`alif: كتبت مانيفست الإضافة في ${path.basename(target)} (${manifest.contributes.commands.length} أمر)`);
 	}
 	if (matched === 0) {
-		console.error('alif: مفيش مانيفست إضافة مدمج في أي حزمة workbench، فالبناء ده هيطلع بمانيفست قديم.');
-		for (const target of targets) {
+		console.error('alif: فيه حزمة workbench للمتصفح بس مفيش جواها مانيفست للإضافة، فالبناء ده هيطلع بمانيفست قديم.');
+		for (const target of present) {
 			console.error(`  - ${target}`);
 		}
 		process.exit(1);
