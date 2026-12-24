@@ -3,7 +3,7 @@
   "displayName": "Alif: لغة الف (Arabic programming language)",
   "description": "Alif (الف) language support: syntax highlighting, hover docs, completion, signature help, formatting, diagnostics, snippets, a dark theme, file icons and a right-to-left preview. لغة برمجة عربية.",
   "publisher": "skepr",
-  "version": "0.8.0",
+  "version": "0.9.1",
   "license": "MIT",
   "icon": "imgs/icon.png",
   "homepage": "https://aliflang.org",
@@ -50,7 +50,9 @@
     "onCommand:alif.openSample",
     "onCommand:alif.previewRtl",
     "onCommand:alif.formatDocument",
-    "onCommand:rtl-alif.rtl"
+    "onCommand:rtl-alif.rtl",
+    "onStartupFinished",
+    "onCommand:alif.toggleRtlText"
   ],
   "contributes": {
     "commands": [
@@ -87,6 +89,11 @@
       {
         "command": "alif.openSample",
         "title": "افتح مثال",
+        "category": "Alif"
+      },
+      {
+        "command": "alif.toggleRtlText",
+        "title": "تشغيل/إيقاف اتجاه النص من اليمين",
         "category": "Alif"
       }
     ],
@@ -209,6 +216,16 @@
           "default": "alif",
           "scope": "machine-overridable",
           "markdownDescription": "مسار مفسّر الف. الافتراضي `alif` يعني إنه موجود في `PATH`. بيتستخدم في أمر \"تشغيل الملف\" على الديسكتوب بس."
+        },
+        "alif.rtlText": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "يعرض كل سطر فيه عربي من اليمين للشمال في المحرر العادي (من غير نسخة ألف المعدّلة). السطور اللاتينية تفضل زي ما هي. في نسخة ألف المعدّلة الخيار ده بيتجاهل نفسه لأن المحرر بيعمل الاتجاه بنفسه."
+        },
+        "alif.rtlTextAllFiles": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "يفرض اتجاه النص على أي ملف، مش ملفات `.alif` بس."
         }
       }
     },
