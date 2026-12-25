@@ -70,7 +70,7 @@ index 56143c6..b635e22 100644
  		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
  		this._wordWrap = layoutInfo.isViewportWrapping;
  		this._contentLeft = layoutInfo.contentLeft;
-+		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth;
  		this._contentWidth = layoutInfo.contentWidth;
  		this._selectionIsEmpty = true;
  		this._focused = false;
@@ -78,7 +78,7 @@ index 56143c6..b635e22 100644
  		this._renderLineHighlightOnlyWhenFocus = options.get(EditorOption.renderLineHighlightOnlyWhenFocus);
  		this._wordWrap = layoutInfo.isViewportWrapping;
  		this._contentLeft = layoutInfo.contentLeft;
-+		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth + layoutInfo.decorationsWidth;
++		this._marginWidth = layoutInfo.glyphMarginWidth + layoutInfo.lineNumbersWidth;
  		this._contentWidth = layoutInfo.contentWidth;
  		return true;
  	}
@@ -95,12 +95,11 @@ diff --git a/src/vs/editor/browser/viewParts/margin/margin.ts b/src/vs/editor/br
 index 2edbe48..32598fb 100644
 --- a/src/vs/editor/browser/viewParts/margin/margin.ts
 +++ b/src/vs/editor/browser/viewParts/margin/margin.ts
-@@ -26,6 +26,12 @@ export class Margin extends ViewPart {
+@@ -26,6 +26,11 @@ export class Margin extends ViewPart {
  	private _contentLeft: number;
  	private _glyphMarginLeft: number;
  	private _glyphMarginWidth: number;
 +	private _lineNumbersWidth: number;
-+	private _decorationsWidth: number;
 +	private _width: number;
 +	private _rtlGutter: boolean;
 +	private _minimapOnRight: boolean;
@@ -108,12 +107,11 @@ index 2edbe48..32598fb 100644
  	private _glyphMarginBackgroundDomNode: FastDomNode<HTMLElement>;
  
  	constructor(context: ViewContext) {
-@@ -37,6 +43,12 @@ export class Margin extends ViewPart {
+@@ -37,6 +42,11 @@ export class Margin extends ViewPart {
  		this._contentLeft = layoutInfo.contentLeft;
  		this._glyphMarginLeft = layoutInfo.glyphMarginLeft;
  		this._glyphMarginWidth = layoutInfo.glyphMarginWidth;
 +		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
-+		this._decorationsWidth = layoutInfo.decorationsWidth;
 +		this._width = layoutInfo.width;
 +		this._rtlGutter = options.get(EditorOption.rtlGutter);
 +		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
@@ -121,12 +119,11 @@ index 2edbe48..32598fb 100644
  
  		this._domNode = createFastDomNode(document.createElement('div'));
  		this._domNode.setClassName(Margin.OUTER_CLASS_NAME);
-@@ -65,6 +77,12 @@ export class Margin extends ViewPart {
+@@ -65,6 +75,11 @@ export class Margin extends ViewPart {
  		this._contentLeft = layoutInfo.contentLeft;
  		this._glyphMarginLeft = layoutInfo.glyphMarginLeft;
  		this._glyphMarginWidth = layoutInfo.glyphMarginWidth;
 +		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
-+		this._decorationsWidth = layoutInfo.decorationsWidth;
 +		this._width = layoutInfo.width;
 +		this._rtlGutter = options.get(EditorOption.rtlGutter);
 +		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
@@ -134,14 +131,14 @@ index 2edbe48..32598fb 100644
  
  		return true;
  	}
-@@ -86,7 +104,16 @@ export class Margin extends ViewPart {
+@@ -86,7 +102,16 @@ export class Margin extends ViewPart {
  
  		const height = Math.min(ctx.scrollHeight, 1000000);
  		this._domNode.setHeight(height);
 -		this._domNode.setWidth(this._contentLeft);
 +		if (this._rtlGutter) {
 +			// الف: المارجن نفسه بيقعد على اليمين، والمحتوى بيبدأ من الشمال
-+			const marginWidth = this._glyphMarginWidth + this._lineNumbersWidth + this._decorationsWidth;
++			const marginWidth = this._glyphMarginWidth + this._lineNumbersWidth;
 +			const minimapWidth = this._minimapOnRight ? this._minimapWidth : 0;
 +			this._domNode.setLeft(this._width - marginWidth - minimapWidth);
 +			this._domNode.setWidth(marginWidth);

@@ -184,10 +184,14 @@ jobs:
 
       - name: Compile (type-check + transpile + bundle core)
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp core-ci
 
       - name: Build the web bundle
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp vscode-web-min-ci
 
       - name: Trim the web build
@@ -231,6 +235,12 @@ jobs:
           done
           du -sh vscode-web
           du -sb vscode-web
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نصوص المحرر نفسه (مش نصوص الإضافات) لازم تتولد من حزمة اللغة،
+          # وإلا الواجهة تفضل إنجليزي مهما كانت اللغة المختارة
+          node scripts/make-nls-bundle.mjs vscode-web extensions/vscode-language-pack-ar/translations/main.i18n.json
 
       - name: Assemble the static site
         env:
@@ -366,6 +376,8 @@ jobs:
 
       - name: Build the Linux x64 app
         working-directory: vscode
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: pnpm run gulp vscode-linux-x64-min
 
       - name: Use the app icon
@@ -415,6 +427,18 @@ jobs:
           echo "patching $launcher"
           sed -i 's#^ELECTRON_RUN_AS_NODE=1 "\$ELECTRON" "\$CLI" "\$@"$#LOCALE_ARG=""; case " \$* " in *" --locale "*) ;; *) LOCALE_ARG="--locale ar" ;; esac; ELECTRON_RUN_AS_NODE=1 "\$ELECTRON" "\$CLI" \$LOCALE_ARG "\$@"#' "$launcher"
           grep -q "locale ar" "$launcher" || { echo "the launcher was not patched"; exit 1; }
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نفس التوليد للديسكتوب. لو البيلد مش فيه nls.keys.json، الحزمة نفسها
+          # هي اللي بتترجم نصوص المحرر على الديسكتوب، فبنقول كده ونكمل
+          for dir in $(find . -maxdepth 3 -path '*/resources/app' -type d); do
+            if [ -f "$dir/out/nls.keys.json" ]; then
+              node scripts/make-nls-bundle.mjs "$dir" extensions/vscode-language-pack-ar/translations/main.i18n.json
+            else
+              echo "no nls.keys.json in $dir, the language pack covers the core strings on desktop"
+            fi
+          done
 
       - name: Package the app
         run: tar -czf VSCode-linux-x64.tar.gz -C "$GITHUB_WORKSPACE" VSCode-linux-x64 && ls -la VSCode-linux-x64.tar.gz
@@ -589,6 +613,18 @@ jobs:
           echo "appending to $css"
           cat styles/glass.css >> "$css"
           grep -c "background-attachment" "$css"
+
+      - name: Arabic core NLS bundle
+        run: |
+          # نفس التوليد للديسكتوب. لو البيلد مش فيه nls.keys.json، الحزمة نفسها
+          # هي اللي بتترجم نصوص المحرر على الديسكتوب، فبنقول كده ونكمل
+          for dir in $(find . -maxdepth 3 -path '*/resources/app' -type d); do
+            if [ -f "$dir/out/nls.keys.json" ]; then
+              node scripts/make-nls-bundle.mjs "$dir" extensions/vscode-language-pack-ar/translations/main.i18n.json
+            else
+              echo "no nls.keys.json in $dir, the language pack covers the core strings on desktop"
+            fi
+          done
 
       - name: Package the app
         run: 7z a VSCode-win32-x64.zip ./VSCode-win32-x64 && ls -la VSCode-win32-x64.zip

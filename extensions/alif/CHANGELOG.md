@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.9.1] - 2026-12-24
+
+### Changed
+- ناتج التشغيل في لوحة "الف" بقى مخرج البرنامج بس: اتشالت سطور الفواصل والتوقيتات، وهيدر "تشغيل ... · السيرفر" قبل كل تشغيل، وسطر "خلص."، وسطر الصدى اللي السيرفر بيبعته فيه اسم الملف والتوقيت.
+- الأخطاء بقت تبدأ بعلامة ✖ في سطر لوحدها، وكود الخروج غير الصفري بيطلع سطر واحد صريح في آخر التشغيل.
+
+### Note
+- الأخطاء مش ملوّنة: لوحة المخرج في VS Code نص عادي مالوش ألوان، والتيرمنال (اللي بيدعم الألوان) بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب، فاتفضّل النص العادي.
+## [0.9.0] - 2026-12-24
+
+### Added
+- اتجاه النص من اليمين للشمال في VS Code العادي، من غير باتش: كل سطر فيه عربي بيتعرض من اليمين للشمال ومحاذي يمين، والسطور اللاتينية تفضل زي ما هي. decorations على مستوى السطر، والنص نفسه ما بيتغيّرش. الخيار `alif.rtlText` (افتراضي مفعّل)، و`alif.rtlTextAllFiles` يفرضه على أي ملف، وأمر "Alif: تشغيل/إيقاف اتجاه النص من اليمين".
+- الخيار بيتجاهل نفسه في نسخة ألف المعدّلة، لأن المحرر بيعمل الاتجاه بنفسه هناك.
+
+### Known limitation
+- VS Code بيحسب مكان المؤشر والنقر من يسار السطر، ففي السطور المعروضة من اليمين المؤشر والنقر بيتحسبوا بالمقلوب. العرض سليم، لكن تحريك المؤشر بالماوس على سطر عربي بيحط المؤشر في المكان المقابل من الناحية التانية.
+
+## [0.8.0] - 2026-12-24
+
+### Added
+- "Alif: تشغيل الملف" runs the active file. In the browser it runs on the playground server over its WebSocket: output in an "الف" panel, `ادخل()` asks for a line, errors jump to the line the server names, and a separator marks each run. On the desktop it runs the local interpreter from `alif.interpreterPath` (or `alif` on PATH) in a terminal, and says so instead of falling back to the server when there is none.
+- "Alif: إيقاف التشغيل" stops the browser run by closing the socket.
+
 ## [0.7.0] - 2026-12-23
 
 First release meant for the Open VSX listing.

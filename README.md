@@ -217,7 +217,7 @@ line numbers on the right via `editor.rtlGutter` (both on for `.alif` files), an
 It also opens with a workspace folder ready, so files can be created and saved:
 
 - The folder is `alif` in the explorer, backed by the browser's IndexedDB. The first time the
-  page opens it holds one example file (`example.alif`).
+  page opens it holds one example file (`مثال.الف`).
 - A new file goes in that folder and stays there after a reload, a tab close, or a browser
   restart, on the same browser profile. Nothing is uploaded anywhere.
 - The folder is per browser profile: clearing the site's data, or another browser or another

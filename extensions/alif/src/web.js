@@ -14,7 +14,7 @@ const RTL_NOTICE_KEY = 'alif.rtlNoticeShown';
 // ---------- أدوات مشتركة ----------
 
 function isWeb() {
-	return !!(vscode.env && vscode.env.uiKind === vscode.UIKind.Web);
+	return true;
 }
 
 function activeEditor() {
@@ -541,28 +541,289 @@ function registerRunCommand() {
 			vscode.window.showInformationMessage('افتح ملف الف الأول.');
 			return;
 		}
-		// مفيش عمليات في المتصفح، فبنقول كده مرة واحدة ونقف
 		if (isWeb()) {
-			vscode.window.showInformationMessage(
-				'تشغيل ملفات الف محتاج مفسّر الف على جهازك. النسخة دي شغالة جوه المتصفح، فمش قادرة تشغل برامج. التلوين والإكمال والمعاينة شغالين عادي.'
-			);
+			await runInBrowser(editor);
 			return;
 		}
-		if (editor.document.isUntitled) {
-			const saved = await editor.document.save();
-			if (!saved) {
-				return;
-			}
-		}
-		const exe = vscode.workspace.getConfiguration('alif').get('interpreterPath', 'alif') || 'alif';
-		const command = /\s/.test(exe) ? `"${exe}"` : exe;
-		const file = `"${editor.document.uri.fsPath}"`;
-		if (!terminal) {
-			terminal = vscode.window.createTerminal('الف');
-		}
-		terminal.show();
-		terminal.sendText(`${command} ${file}`);
+		await runOnDesktop(editor);
 	});
+}
+
+// على الديسكتوب: مفسّر محلي، ومفيش رجوع صامت للسيرفر لو مش موجود
+async function runOnDesktop(editor) {
+	const output = playgroundChannel();
+	if (editor.document.isUntitled) {
+		const saved = await editor.document.save();
+		if (!saved) {
+			return;
+		}
+	}
+	const exe = findInterpreter();
+	if (!exe) {
+		const choice = await vscode.window.showWarningMessage(
+			'مفيش مفسّر الف على الجهاز. حدّد مساره في الإعداد alif.interpreterPath، أو شغّل على سيرفر التشغيل.',
+			'افتح الإعداد',
+			'شغّل عبر السيرفر'
+		);
+		if (choice === 'افتح الإعداد') {
+			vscode.commands.executeCommand('workbench.action.openSettings', 'alif.interpreterPath');
+		} else if (choice === 'شغّل عبر السيرفر') {
+			await runInBrowser(editor);
+		}
+		return;
+	}
+	const command = /\s/.test(exe) ? '"' + exe + '"' : exe;
+	const file = '"' + editor.document.uri.fsPath + '"';
+	if (!terminal) {
+		terminal = vscode.window.createTerminal('الف');
+	}
+	terminal.show();
+	terminal.sendText(command + ' ' + file);
+}
+
+// المفسّر المحلي: الإعداد الأول، وبعده أسماء الأداة المعروفة على PATH
+function findInterpreter() {
+	const configured = vscode.workspace.getConfiguration('alif').get('interpreterPath', 'alif') || 'alif';
+	const names = [configured];
+	for (const name of ['alif', 'aliflang', 'alif-lang', 'alef', 'Alef']) {
+		if (names.indexOf(name) === -1) {
+			names.push(name);
+		}
+	}
+	let spawnSync = null;
+	try {
+		// الديسكتوب بس: في المتصفح require مش عارف غير vscode فبيمسك هنا
+		spawnSync = require('child_process').spawnSync;
+	} catch (error) {
+		return null;
+	}
+	for (const name of names) {
+		try {
+			const probe = spawnSync(name, ['--version'], { timeout: 4000, windowsHide: true });
+			if (probe && !probe.error) {
+				return name;
+			}
+		} catch (error) {
+			// جرب الاسم اللي بعده
+		}
+	}
+	return null;
+}
+
+// ---------- التشغيل في المتصفح ----------
+
+const PLAYGROUND_URL = 'wss://alif-playground.onrender.com';
+const PLAYGROUND_TRIES = 4;
+const PLAYGROUND_RETRY_MS = 3000;
+const INPUT_GUARD = 'ادخل';
+
+let playgroundSocket = null;
+let playgroundBusy = false;
+let playgroundRuns = 0;
+
+// اللوحة: مخرج البرنامج بس، من غير فواصل ولا هيدر. لوحة عادية مش تيرمنال،
+// لأن تيرمنال VS Code بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب.
+const ERROR_MARK = '\u2716 ';
+const ECHO_LINE = /^\s*-{2,}.*-{2,}\s*$/;
+
+let outputChannel = null;
+
+function playgroundChannel() {
+	if (!outputChannel) {
+		outputChannel = vscode.window.createOutputChannel('الف');
+	}
+	return {
+		append: (text) => outputChannel.append(String(text)),
+		appendLine: (text) => outputChannel.appendLine(String(text)),
+		error: (text) => outputChannel.appendLine(ERROR_MARK + String(text)),
+		clear: () => outputChannel.clear(),
+		show: () => outputChannel.show(true),
+		dispose: () => outputChannel.dispose()
+	};
+}
+
+// السيرفر على خطة مجانية وبيصحى بعد سكون، فأول اتصال بياخد وقت: بنستنى ونعيد بدل ما نفشل فورًا
+function connectPlayground(output) {
+	return new Promise((resolve, reject) => {
+		let tries = 0;
+		const attempt = () => {
+			tries += 1;
+			let settled = false;
+			const socket = new WebSocket(PLAYGROUND_URL);
+			socket.onopen = () => {
+				settled = true;
+				resolve(socket);
+			};
+			const retry = () => {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				try {
+					socket.close();
+				} catch (error) {
+					// المقبس اللي فشل أصلاً مقفول
+				}
+				if (tries >= PLAYGROUND_TRIES) {
+					reject(new Error('connect'));
+					return;
+				}
+				setTimeout(attempt, PLAYGROUND_RETRY_MS);
+			};
+			socket.onerror = retry;
+			socket.onclose = retry;
+		};
+		attempt();
+	});
+}
+
+function setRunning(running) {
+	playgroundBusy = running;
+	vscode.commands.executeCommand('setContext', 'alif.running', running);
+}
+
+function closePlayground() {
+	if (playgroundSocket) {
+		const socket = playgroundSocket;
+		playgroundSocket = null;
+		socket.onmessage = null;
+		socket.onclose = null;
+		socket.onerror = null;
+		try {
+			socket.close();
+		} catch (error) {
+			// مقفول خلاص
+		}
+	}
+}
+
+function finishRun(output, notice, exitCode) {
+	closePlayground();
+	setRunning(false);
+	if (notice) {
+		output.error(notice);
+	}
+	if (typeof exitCode === 'number' && exitCode !== 0) {
+		output.error('كود الخروج: ' + exitCode);
+	}
+}
+
+// البروتوكول مالوش أمر إيقاف، فالإيقاف عندنا معناه نقفل الاتصال بس
+function stopRun() {
+	const output = playgroundChannel();
+	if (!playgroundBusy) {
+		vscode.window.showInformationMessage('مفيش برنامج شغال دلوقتي.');
+		return;
+	}
+	finishRun(output, 'اتقفل الاتصال. البرنامج بيكمل على السيرفر لحد ما يخلص، مفيش أمر إيقاف في بروتوكول التشغيل.');
+}
+
+function markErrorLine(editor, text) {
+	if (!editor) {
+		return;
+	}
+	// السطر اللي في أول الرسالة بيطلع 0 في أخطاء النسق، فبنرجع لرقم السطر اللي جوه الأقواس
+	const direct = /السطر\s*(\d+)/.exec(text);
+	const tuple = /\.alif'\s*,\s*(\d+)\s*,\s*(\d+)/.exec(text);
+	const number = direct && Number(direct[1]) > 0 ? Number(direct[1]) : tuple ? Number(tuple[1]) : 0;
+	if (!number) {
+		return;
+	}
+	const line = number - 1;
+	if (!(line >= 0 && line < editor.document.lineCount)) {
+		return;
+	}
+	const decoration = vscode.window.createTextEditorDecorationType({ isWholeLine: true, backgroundColor: 'rgba(255, 80, 80, 0.18)' });
+	editor.setDecorations(decoration, [new vscode.Range(line, 0, line, 0)]);
+	setTimeout(() => decoration.dispose(), 6000);
+	const position = new vscode.Position(line, 0);
+	editor.selection = new vscode.Selection(position, position);
+	editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+}
+
+function askForInput() {
+	vscode.window
+		.showInputBox({ prompt: 'البرنامج مستني إدخال', placeHolder: 'اكتب سطر واحد' })
+		.then((value) => {
+			if (playgroundSocket && playgroundSocket.readyState === 1) {
+				playgroundSocket.send(JSON.stringify({ type: 'input', text: value == null ? '' : value }));
+			}
+		});
+}
+
+// السيرفر بيبعت سطر صدى فيه اسم الملف والتوقيت، وبنشيله عشان اللوحة تفضل مخرج البرنامج بس
+function stripEcho(text) {
+	if (!text) {
+		return text;
+	}
+	return text
+		.split(/(?<=\n)/)
+		.filter((line) => !ECHO_LINE.test(line.replace(/\r?\n$/, '')))
+		.join('');
+}
+
+function handleFrame(raw, editor, output, source) {
+	let frame;
+	try {
+		frame = JSON.parse(raw);
+	} catch (error) {
+		output.append(String(raw));
+		return;
+	}
+	const text = frame && frame.text != null ? String(frame.text) : '';
+	if (frame.type === 'output') {
+		const clean = stripEcho(text);
+		if (clean) {
+			output.append(clean);
+		}
+		// ادخل() بييجي كإطار output من غير سطر جديد، وبنستنى رد المستخدم
+		if (source.indexOf(INPUT_GUARD) !== -1 && text && !/\n$/.test(text)) {
+			askForInput();
+		}
+		return;
+	}
+	if (frame.type === 'error') {
+		output.error(text);
+		markErrorLine(editor, text);
+		return;
+	}
+	if (frame.type === 'done') {
+		const code = frame.exitCode != null ? Number(frame.exitCode) : frame.code != null ? Number(frame.code) : 0;
+		finishRun(output, '', code);
+	}
+}
+
+async function runInBrowser(editor) {
+	const output = playgroundChannel();
+	output.show(true);
+	if (playgroundBusy) {
+		output.appendLine('فيه برنامج شغال بالفعل. اضغط إيقاف الأول.');
+		return;
+	}
+	setRunning(true);
+	playgroundRuns += 1;
+	try {
+		if (!playgroundSocket || playgroundSocket.readyState > 1) {
+			playgroundSocket = await connectPlayground(output);
+		}
+	} catch (error) {
+		finishRun(output, 'مش قادر أوصل بسيرفر التشغيل بعد ' + PLAYGROUND_TRIES + ' محاولات. اتأكد من الإنترنت وجرب تاني.');
+		return;
+	}
+	const socket = playgroundSocket;
+	const source = editor.document.getText();
+	socket.onmessage = (event) => handleFrame(event.data, editor, output, source);
+	socket.onclose = () => {
+		playgroundSocket = null;
+		if (playgroundBusy) {
+			finishRun(output, 'الاتصال بالسيرفر اتقطع قبل ما البرنامج يخلص.');
+		}
+	};
+	socket.send(JSON.stringify({ type: 'run', code: source }));
+}
+
+function registerStopCommand() {
+	return vscode.commands.registerCommand('alif.stopRun', () => stopRun());
 }
 
 // ---------- مثال ----------
@@ -595,6 +856,103 @@ function registerSampleCommand() {
 		const document = await vscode.workspace.openTextDocument({ language: 'alif', content: SAMPLE });
 		await vscode.window.showTextDocument(document, { preview: false });
 	});
+}
+
+// ---------- اتجاه النص لكل سطر، من غير باتش المحرر ----------
+
+// VS Code بيحط قيمة textDecoration جوه قاعدة CSS زي ما هي، فاللي بعد الفاصلة المنقوطة
+// بيتنفذ كـCSS عادي على السطر كله: اتجاه rtl ومحاذاة يمين. و unicode-bidi: plaintext
+// عشان الأرقام والكود اللاتيني يفضلوا بترتيبهم الصح جوه السطر العربي.
+const RTL_TEXT_CSS = 'none; direction: rtl; text-align: right;';
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+function rtlTextOptions(uri) {
+	const config = vscode.workspace.getConfiguration('alif', uri);
+	return {
+		on: config.get('rtlText', true) === true,
+		everywhere: config.get('rtlTextAllFiles', false) === true
+	};
+}
+
+function rtlTextApplies(uri, languageId) {
+	// المحرر المعدّل (ألف) بيعمل الاتجاه بنفسه وبشكل صح مع المؤشر، فمنعرضش الاتنين مع بعض
+	if (rtlSupported(uri)) {
+		return false;
+	}
+	const { on, everywhere } = rtlTextOptions(uri);
+	return on && (everywhere || languageId === 'alif');
+}
+
+function registerRtlText(context) {
+	const decoration = vscode.window.createTextEditorDecorationType({
+		isWholeLine: true,
+		textDecoration: RTL_TEXT_CSS
+	});
+	context.subscriptions.push(decoration);
+
+	const timers = new Map();
+	const apply = (editor) => {
+		if (!editor) {
+			return;
+		}
+		const document = editor.document;
+		if (!rtlTextApplies(document.uri, document.languageId)) {
+			editor.setDecorations(decoration, []);
+			return;
+		}
+		const ranges = [];
+		for (let i = 0; i < document.lineCount; i++) {
+			const line = document.lineAt(i);
+			if (ARABIC_LETTER.test(line.text)) {
+				ranges.push(new vscode.Range(i, 0, i, line.text.length));
+			}
+		}
+		editor.setDecorations(decoration, ranges);
+	};
+
+	const schedule = (editor) => {
+		if (!editor) {
+			return;
+		}
+		const key = editor.document.uri.toString();
+		clearTimeout(timers.get(key));
+		timers.set(key, setTimeout(() => {
+			timers.delete(key);
+			apply(editor);
+		}, 60));
+	};
+
+	const applyAll = () => {
+		for (const editor of vscode.window.visibleTextEditors) {
+			apply(editor);
+		}
+	};
+
+	if (vscode.window.activeTextEditor) {
+		schedule(vscode.window.activeTextEditor);
+	}
+	context.subscriptions.push(
+		vscode.window.onDidChangeActiveTextEditor((editor) => schedule(editor)),
+		vscode.window.onDidChangeVisibleTextEditors(() => applyAll()),
+		vscode.workspace.onDidChangeTextDocument((event) => {
+			for (const editor of vscode.window.visibleTextEditors) {
+				if (editor.document === event.document) {
+					schedule(editor);
+				}
+			}
+		}),
+		vscode.workspace.onDidChangeConfiguration((event) => {
+			if (event.affectsConfiguration('alif.rtlText') || event.affectsConfiguration('alif.rtlTextAllFiles')) {
+				applyAll();
+			}
+		}),
+		vscode.commands.registerCommand('alif.toggleRtlText', async () => {
+			const config = vscode.workspace.getConfiguration('alif');
+			const now = config.get('rtlText', true) === true;
+			await config.update('rtlText', !now, vscode.ConfigurationTarget.Global);
+			vscode.window.showInformationMessage(now ? 'اتجاه النص لكل سطر اتوقف.' : 'اتجاه النص لكل سطر اشتغل.');
+		})
+	);
 }
 
 // ---------- شريط الحالة ----------
@@ -659,12 +1017,15 @@ function activate(context) {
 	context.subscriptions.push(registerRtlCommand());
 	context.subscriptions.push(registerRtlPreview(context));
 	context.subscriptions.push(registerRunCommand());
+	context.subscriptions.push(registerStopCommand());
 	context.subscriptions.push(registerSampleCommand());
+	registerRtlText(context);
 	registerStatusBar(context);
 	announceRtlOnce(context);
 }
 
 function deactivate() {
+	closePlayground();
 	if (terminal) {
 		terminal.dispose();
 		terminal = null;

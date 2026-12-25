@@ -56,7 +56,7 @@ index 6ddf8a1..e21724e 100644
 +		try {
 +			const workspaceStat = await fileService.resolve(BROWSER_WORKSPACE_FOLDER);
 +			if (!workspaceStat.children?.length) {
-+				await fileService.createFile(URI.joinPath(BROWSER_WORKSPACE_FOLDER, 'example.alif'), VSBuffer.fromString(BROWSER_WORKSPACE_EXAMPLE));
++				await fileService.createFile(URI.joinPath(BROWSER_WORKSPACE_FOLDER, 'مثال.الف'), VSBuffer.fromString(BROWSER_WORKSPACE_EXAMPLE));
 +			}
 +		} catch (error) {
 +			logService.error(error);

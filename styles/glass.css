@@ -17,3 +17,9 @@ body {
 .monaco-workbench .part.panel .xterm-viewport {
 	background-color: #101018 !important;
 }
+
+/* حشوة الاتجاه في المحرر بتسيب فراغ بين الأرقام والكود، فبنشيلها.
+   حجم الأرقام وعرض خانتها بقوا من إعدادات المحرر وتخطيط الهامش نفسه. */
+.monaco-editor .view-line {
+	padding-right: 0 !important;
+}

@@ -19,7 +19,9 @@
   "editor.stickyScroll.enabled": false,
   "editor.tabSize": 2,
   "editor.fontFamily": "'MiSans Arabic', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', Consolas, 'Courier New', monospace",
-  "editor.fontSize": 15,
+  "editor.fontSize": 17,
+  "editor.lineNumbersMinChars": 3,
+  "editor.glyphMargin": false,
   "editor.fontWeight": "450",
   "[markdown]": {
     "editor.wordWrap": "off"

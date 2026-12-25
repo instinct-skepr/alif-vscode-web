@@ -1,0 +1,92 @@
+diff --git a/src/vs/base/browser/ui/scrollbar/abstractScrollbar.ts b/src/vs/base/browser/ui/scrollbar/abstractScrollbar.ts
+index 5009694..9498f8b 100644
+--- a/src/vs/base/browser/ui/scrollbar/abstractScrollbar.ts
++++ b/src/vs/base/browser/ui/scrollbar/abstractScrollbar.ts
+@@ -44,6 +44,9 @@ export interface AbstractScrollbarOptions {
+ 
+ export abstract class AbstractScrollbar extends Widget {
+ 
++	// الف: في وضع RTL الشريط الرأسي بيقعد على الشمال زي الهامش، والأفقي بيبدأ بعده
++	public static rtl: boolean = false;
++
+ 	protected _host: ScrollbarHost;
+ 	protected _scrollable: Scrollable;
+ 	protected _scrollByPage: boolean;
+diff --git a/src/vs/base/browser/ui/scrollbar/horizontalScrollbar.ts b/src/vs/base/browser/ui/scrollbar/horizontalScrollbar.ts
+index 4593bb7..7a93c66 100644
+--- a/src/vs/base/browser/ui/scrollbar/horizontalScrollbar.ts
++++ b/src/vs/base/browser/ui/scrollbar/horizontalScrollbar.ts
+@@ -16,6 +16,9 @@ import { INewScrollPosition, Scrollable, ScrollbarVisibility, ScrollEvent } from
+ 
+ export class HorizontalScrollbar extends AbstractScrollbar {
+ 
++	// الف: عرض الشريط الرأسي، عشان الأفقي يسيب مساحته لما الرأسي يبقى على الشمال
++	private readonly _verticalSize: number;
++
+ 	constructor(scrollable: Scrollable, options: ScrollableElementResolvedOptions, host: ScrollbarHost) {
+ 		const scrollDimensions = scrollable.getScrollDimensions();
+ 		const scrollPosition = scrollable.getCurrentScrollPosition();
+@@ -36,6 +39,8 @@ export class HorizontalScrollbar extends AbstractScrollbar {
+ 			scrollByPage: options.scrollByPage
+ 		});
+ 
++		this._verticalSize = options.vertical === ScrollbarVisibility.Hidden ? 0 : options.verticalScrollbarSize;
++
+ 		if (options.horizontalHasArrows) {
+ 			const arrowDelta = (options.arrowSize - ARROW_IMG_SIZE) / 2;
+ 			const scrollbarDelta = (options.horizontalScrollbarSize - ARROW_IMG_SIZE) / 2;
+@@ -76,7 +81,7 @@ export class HorizontalScrollbar extends AbstractScrollbar {
+ 	protected _renderDomNode(largeSize: number, smallSize: number): void {
+ 		this.domNode.setWidth(largeSize);
+ 		this.domNode.setHeight(smallSize);
+-		this.domNode.setLeft(0);
++		this.domNode.setLeft(AbstractScrollbar.rtl ? this._verticalSize : 0);
+ 		this.domNode.setBottom(0);
+ 	}
+ 
+diff --git a/src/vs/base/browser/ui/scrollbar/verticalScrollbar.ts b/src/vs/base/browser/ui/scrollbar/verticalScrollbar.ts
+index 7a0e2fb..0cf2fd7 100644
+--- a/src/vs/base/browser/ui/scrollbar/verticalScrollbar.ts
++++ b/src/vs/base/browser/ui/scrollbar/verticalScrollbar.ts
+@@ -89,7 +89,12 @@ export class VerticalScrollbar extends AbstractScrollbar {
+ 	protected _renderDomNode(largeSize: number, smallSize: number): void {
+ 		this.domNode.setWidth(smallSize);
+ 		this.domNode.setHeight(largeSize);
+-		this.domNode.setRight(0);
++		// الف: في RTL الشريط على الشمال، وفي LTR على اليمين زي الأصل
++		if (AbstractScrollbar.rtl) {
++			this.domNode.setLeft(0);
++		} else {
++			this.domNode.setRight(0);
++		}
+ 		this.domNode.setTop(0);
+ 	}
+ 
+diff --git a/src/vs/editor/browser/viewParts/margin/margin.ts b/src/vs/editor/browser/viewParts/margin/margin.ts
+index 63266aa..ea768e2 100644
+--- a/src/vs/editor/browser/viewParts/margin/margin.ts
++++ b/src/vs/editor/browser/viewParts/margin/margin.ts
+@@ -10,6 +10,7 @@ import { RenderingContext, RestrictedRenderingContext } from '../../view/renderi
+ import { ViewContext } from '../../../common/viewModel/viewContext.js';
+ import * as viewEvents from '../../../common/viewEvents.js';
+ import { EditorOption } from '../../../common/config/editorOptions.js';
++import { AbstractScrollbar } from '../../../../base/browser/ui/scrollbar/abstractScrollbar.js';
+ 
+ /**
+  * Margin is a vertical strip located on the left of the editor's content area.
+@@ -45,6 +46,7 @@ export class Margin extends ViewPart {
+ 		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
+ 		this._width = layoutInfo.width;
+ 		this._rtlGutter = options.get(EditorOption.rtlGutter);
++		AbstractScrollbar.rtl = this._rtlGutter;
+ 		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
+ 		this._minimapWidth = layoutInfo.minimap.minimapWidth;
+ 
+@@ -78,6 +80,7 @@ export class Margin extends ViewPart {
+ 		this._lineNumbersWidth = layoutInfo.lineNumbersWidth;
+ 		this._width = layoutInfo.width;
+ 		this._rtlGutter = options.get(EditorOption.rtlGutter);
++		AbstractScrollbar.rtl = this._rtlGutter;
+ 		this._minimapOnRight = layoutInfo.minimap.minimapLeft > 0;
+ 		this._minimapWidth = layoutInfo.minimap.minimapWidth;
+ 
