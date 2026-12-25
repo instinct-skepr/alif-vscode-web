@@ -57,3 +57,16 @@ code --install-extension aliflang-0.7.0.vsix
 
 For the browser build the extension is bundled, not installed: it is picked up by the web
 build because the manifest has a `browser` entry.
+
+## Tests
+
+```
+node --test test/*.test.mjs
+```
+
+The tests load `src/web.js` the way VS Code's web host does (`new Function('module',
+'exports', 'require', source)`) against a stand-in for the `vscode` module in
+`test/vscode-stub.mjs`, then check that every command, provider and contribution the manifest
+promises is actually registered. They also package nothing and touch nothing outside this
+folder, so they run on plain Node with no dependencies. `.github/workflows/extension-ci.yml`
+runs them on every change, and `extension-release.yml` runs them again before any release.
