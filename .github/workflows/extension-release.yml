@@ -387,8 +387,8 @@ jobs:
             -H 'Content-Type: application/json' \
             -H 'Accept: application/json;api-version=7.2-preview.1' \
             -d "{\"filters\":[{\"criteria\":[{\"filterType\":7,\"value\":\"${PUBLISHER}.${EXT_NAME}\"}]}],\"flags\":914}" \
-            | jq -r '[.results[0].extensions[].versions[].version] | index("'"${VERSION}"'") // "null"')"
-          if [[ "$PUBLISHED" != "null" ]]; then
+            | jq -r --arg v "$VERSION" '[(.results[0].extensions // [])[].versions[]?.version] | index($v) != null')"
+          if [[ "$PUBLISHED" == "true" ]]; then
             echo "::notice ::الإصدار ${VERSION} موجود بالفعل على VS Code Marketplace — مفيش حاجة تتنشر."
             exit 0
           fi
