@@ -1,25 +1,37 @@
 # Changelog
 
+كل التغييرات المهمة في إضافة ألف (`aliflang`) بتتسجل هنا.
+
+الصيغة ماشية على [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)، وأرقام الإصدارات على [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
 ## [0.9.1] - 2026-12-24
 
 ### Changed
-- ناتج التشغيل في لوحة "الف" بقى مخرج البرنامج بس: اتشالت سطور الفواصل والتوقيتات، وهيدر "تشغيل ... · السيرفر" قبل كل تشغيل، وسطر "خلص."، وسطر الصدى اللي السيرفر بيبعته فيه اسم الملف والتوقيت.
-- الأخطاء بقت تبدأ بعلامة ✖ في سطر لوحدها، وكود الخروج غير الصفري بيطلع سطر واحد صريح في آخر التشغيل.
 
-### Note
-- الأخطاء مش ملوّنة: لوحة المخرج في VS Code نص عادي مالوش ألوان، والتيرمنال (اللي بيدعم الألوان) بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب، فاتفضّل النص العادي.
+- ناتج التشغيل في لوحة "الف" بقى مخرج البرنامج بس: اتشالت سطور الفواصل والتوقيتات، وهيدر "تشغيل ... · السيرفر" قبل كل تشغيل، وسطر "خلص."، وسطر الصدى اللي السيرفر بيبعته فيه اسم الملف والتوقيت.
+
+### Fixed
+
+- الأخطاء بقت تبدأ بعلامة ✖ في سطر لوحدها، وكود الخروج غير الصفري بيطلع سطر واحد صريح في آخر التشغيل.
+- **ملاحظة:** الأخطاء مش ملوّنة: لوحة المخرج في VS Code نص عادي مالوش ألوان، والتيرمنال (اللي بيدعم الألوان) بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب، فاتفضّل النص العادي.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added
+
 - اتجاه النص من اليمين للشمال في VS Code العادي، من غير باتش: كل سطر فيه عربي بيتعرض من اليمين للشمال ومحاذي يمين، والسطور اللاتينية تفضل زي ما هي. decorations على مستوى السطر، والنص نفسه ما بيتغيّرش. الخيار `alif.rtlText` (افتراضي مفعّل)، و`alif.rtlTextAllFiles` يفرضه على أي ملف، وأمر "Alif: تشغيل/إيقاف اتجاه النص من اليمين".
 - الخيار بيتجاهل نفسه في نسخة ألف المعدّلة، لأن المحرر بيعمل الاتجاه بنفسه هناك.
 
-### Known limitation
-- VS Code بيحسب مكان المؤشر والنقر من يسار السطر، ففي السطور المعروضة من اليمين المؤشر والنقر بيتحسبوا بالمقلوب. العرض سليم، لكن تحريك المؤشر بالماوس على سطر عربي بيحط المؤشر في المكان المقابل من الناحية التانية.
+### Fixed
+
+- **حد معروف:** VS Code بيحسب مكان المؤشر والنقر من يسار السطر، ففي السطور المعروضة من اليمين المؤشر والنقر بيتحسبوا بالمقلوب. العرض سليم، لكن تحريك المؤشر بالماوس على سطر عربي بيحط المؤشر في المكان المقابل من الناحية التانية.
 
 ## [0.8.0] - 2026-12-24
 
 ### Added
+
 - "Alif: تشغيل الملف" runs the active file. In the browser it runs on the playground server over its WebSocket: output in an "الف" panel, `ادخل()` asks for a line, errors jump to the line the server names, and a separator marks each run. On the desktop it runs the local interpreter from `alif.interpreterPath` (or `alif` on PATH) in a terminal, and says so instead of falling back to the server when there is none.
 - "Alif: إيقاف التشغيل" stops the browser run by closing the socket.
 
@@ -28,6 +40,7 @@
 First release meant for the Open VSX listing.
 
 ### Added
+
 - `LICENSE` (MIT), matching the manifest.
 - A 256x256 icon, so the listing is not a blank tile.
 - `CHANGELOG.md`, `homepage`, `bugs`, and `repository` pointing at this repo.
@@ -44,6 +57,7 @@ First release meant for the Open VSX listing.
 - Language configuration: word pattern, bracket pairs, folding markers, auto-closing for `م"`, and real indentation rules based on the block keywords instead of a trailing colon.
 
 ### Changed
+
 - The extension no longer writes the editor's global chrome into `configurationDefaults`. Installing it from a marketplace used to turn off tabs, move the activity bar, change the theme and turn on autosave for every file in the editor. Those defaults now belong to the app build (`app.defaults.json`, merged into the built-in copy by the workflow); the extension only sets `[alif]`-scoped editor defaults.
 - Diagnostics are debounced (250 ms) instead of running a full-document scan on every keystroke, and the heuristic indentation check is a warning, not an error.
 - Word completion caches its word list per document version instead of re-scanning the whole file on every keystroke.
@@ -53,9 +67,18 @@ First release meant for the Open VSX listing.
 - One-time notice on first activation when the editor has no `editor.rtlAutoDetect`, instead of a warning every time the command is used.
 
 ### Fixed
+
 - `showAllWords` registered its provider twice.
 - The hover provider threw on `.مفاتيح()`-style entries it could never reach.
 
 ## [0.6.7] - 2025
 
+### Changed
+
 - Web build of the desktop extension: one CommonJS file, `editor.rtlAutoDetect` instead of CSS injection, no `child_process`.
+
+[Unreleased]: https://github.com/instinct-skepr/alif-vscode-web/compare/aliflang-v0.9.1...HEAD
+[0.9.1]: https://github.com/instinct-skepr/alif-vscode-web/releases/tag/aliflang-v0.9.1
+[0.9.0]: https://github.com/instinct-skepr/alif-vscode-web/compare/aliflang-v0.8.0...aliflang-v0.9.0
+[0.8.0]: https://github.com/instinct-skepr/alif-vscode-web/releases/tag/aliflang-v0.8.0
+[0.7.0]: https://github.com/instinct-skepr/alif-vscode-web/releases/tag/aliflang-v0.7.0
