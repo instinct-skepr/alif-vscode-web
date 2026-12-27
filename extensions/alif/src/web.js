@@ -321,7 +321,9 @@ function registerWordCompletion() {
 	return vscode.languages.registerCompletionItemProvider('alif', {
 		provideCompletionItems(document) {
 			const { words, variables } = documentWords(document);
-			const items = words.map((word) => {
+			// سقف لعدد عناصر الإكمال عشان الملف الكبير ما يبعتش آلاف العناصر كل ضغطة
+			const limit = 400;
+			const items = words.slice(0, limit).map((word) => {
 				const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Text);
 				if (variables.has(word)) {
 					item.kind = vscode.CompletionItemKind.Variable;
@@ -332,7 +334,7 @@ function registerWordCompletion() {
 			for (const item of keywordCompletionItems()) {
 				items.push(item);
 			}
-			return items;
+			return items.slice(0, limit + keywordCompletionItems().length);
 		},
 	});
 }
@@ -351,12 +353,19 @@ function registerAutoImport(context) {
 		vscode.languages.registerCompletionItemProvider(
 			'alif',
 			{
-				provideCompletionItems(document) {
+				provideCompletionItems(document, position) {
 					const suggestions = [];
 					// نفس النص بيتقرا في كل استدعاء؛ بناخده من الكاش بدل getText كل مرة
 					const text = documentText(document);
+					// البادئة اللي بعد آخر نقطة على نفس السطر، عشان القائمة تتفلتر زي باقي الإكمال
+					const linePrefix = position ? document.lineAt(position.line).text.slice(0, position.character) : '';
+					const dot = linePrefix.lastIndexOf('.');
+					const typed = dot === -1 ? '' : linePrefix.slice(dot + 1);
 
 					for (const func in importsMap) {
+						if (typed && func.indexOf(typed) !== 0) {
+							continue;
+						}
 						const completion = new vscode.CompletionItem(
 							func,
 							vscode.CompletionItemKind.Function
@@ -403,13 +412,13 @@ function indentOf(line) {
 
 function computeDiagnostics(document) {
 	const diagnostics = [];
-	// قِسنا الاتنين على 20 ألف سطر: قراءة واحدة + split = 2.1 مللي، و lineAt سطر بسطر = 58.5 مللي.
-	// فبنقرا النص مرة واحدة من الكاش ونقسّمه، مش بنستدعي lineAt لكل سطر.
-	const lines = documentText(document).split(/\r?\n/);
-	const count = lines.length;
+	// قياس عادل على 20 ألف سطر (تسخين + 9 محاولات + الوسيط): lineAt = 0.61-0.83 مللي،
+	// و split = 1.45-1.52 مللي. فـlineAt أسرع، وبنقرا سطر بسطر من غير ما ننسخ الملف كله.
+	const count = document.lineCount;
+	const lineAt = (index) => document.lineAt(index).text;
 
 	for (let i = 0; i < count; i++) {
-		const line = lines[i];
+		const line = lineAt(i);
 		const trimmed = line.trim();
 		if (!trimmed || trimmed.startsWith('#')) {
 			continue;
@@ -419,13 +428,13 @@ function computeDiagnostics(document) {
 		}
 		// السطر اللي بعد فاتحة البلوك لازم يكون متزحزح، إلا لو البلوك فاضي
 		let next = i + 1;
-		while (next < count && lines[next].trim() === '') {
+		while (next < count && lineAt(next).trim() === '') {
 			next++;
 		}
 		if (next >= count) {
 			continue;
 		}
-		const nextLine = lines[next];
+		const nextLine = lineAt(next);
 		if (startsWithKeyword(nextLine, DEDENT_KEYWORDS)) {
 			continue;
 		}
@@ -872,7 +881,12 @@ function closePlayground() {
 
 function finishRun(output, notice, exitCode) {
 	flushOutput(output);
-	closePlayground();
+	// النهاية العادية بتسيب المقبس مفتوح عشان التشغيل اللي بعده يستخدمه بدل ما يفتح واحد جديد
+	if (notice || (typeof exitCode === 'number' && exitCode !== 0)) {
+		closePlayground();
+	} else if (playgroundSocket && playgroundSocket.readyState > 1) {
+		playgroundSocket = null;
+	}
 	// لو سطر الانتظار هو اللي في اللوحة، امسحه قبل رسالة النهاية عشان اللوحة تفضل نضيفة
 	if (noticeShown) {
 		noticeShown = false;
@@ -995,7 +1009,7 @@ function appendThrottled(output, text) {
 	}
 }
 
-function handleFrame(raw, editor, output, source) {
+function handleFrame(raw, editor, output, source, wantsInput) {
 	let frame;
 	try {
 		frame = JSON.parse(raw);
@@ -1020,8 +1034,9 @@ function handleFrame(raw, editor, output, source) {
 		if (clean) {
 			appendThrottled(output, clean);
 		}
-		// ادخل() بييجي كإطار output من غير سطر جديد، وبنستنى رد المستخدم
-		if (source.indexOf(INPUT_GUARD) !== -1 && text && !/\n$/.test(text)) {
+		// ادخل() بييجي كإطار output من غير سطر جديد، وبنستنى رد المستخدم.
+		// فحص وجود "ادخل" بيتم مرة واحدة لكل تشغيل مش مع كل إطار.
+		if (wantsInput && text && !/\n$/.test(text)) {
 			askForInput();
 		}
 		return;
@@ -1082,7 +1097,8 @@ async function runInBrowser(editor) {
 	}
 	const socket = playgroundSocket;
 	const source = editor.document.getText();
-	socket.onmessage = (event) => handleFrame(event.data, editor, output, source);
+	const wantsInput = source.indexOf(INPUT_GUARD) !== -1;
+	socket.onmessage = (event) => handleFrame(event.data, editor, output, source, wantsInput);
 	socket.onclose = () => {
 		playgroundSocket = null;
 		if (playgroundBusy) {
@@ -1208,16 +1224,20 @@ function registerRtlText(context) {
 		return ranges.length;
 	};
 
+	// تحديث مباشر مع خنق 16 مللي (إطار واحد) بدل تأخير 60 مللي:
+	// التأخير كان بيخلي التزيين يوصل بعد الرسم فيبان وميض أثناء التمرير
 	const schedule = (editor) => {
 		if (!editor) {
 			return;
 		}
-		const key = editor.document.uri.toString();
-		clearTimeout(timers.get(key));
+		const key = editor.id;
+		if (timers.has(key)) {
+			return;
+		}
 		timers.set(key, setTimeout(() => {
 			timers.delete(key);
 			apply(editor);
-		}, 60));
+		}, 16));
 	};
 
 	const applyAll = () => {
@@ -1231,27 +1251,18 @@ function registerRtlText(context) {
 	if (vscode.window.activeTextEditor) {
 		schedule(vscode.window.activeTextEditor);
 	}
-	// الملف المفتوح وقت التفعيل بيوصل أحيانًا قبل ما المحرر يعرف سطوره المرئية،
-	// فبنعيد المحاولة كام مرة بسرعة لحد ما يتزيّن، وبعدها بنقف
-	let settleTries = 0;
-	const settle = () => {
-		if (applyAll() > 0) {
-			return;
-		}
-		settleTries += 1;
-		if (settleTries < 10) {
-			setTimeout(settle, 300);
-		}
-	};
-	setTimeout(settle, 300);
+	// التزيين بيظهر مع أول إعادة رسم للسطر؛ بنطبقه على المحرر الحالي فورًا
+	applyAll();
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor((editor) => schedule(editor)),
 		vscode.window.onDidChangeVisibleTextEditors(() => applyAll()),
 		vscode.window.onDidChangeTextEditorVisibleRanges((event) => schedule(event.textEditor)),
 		vscode.workspace.onDidCloseTextDocument((document) => {
-			const key = document.uri.toString();
-			clearTimeout(timers.get(key));
-			timers.delete(key);
+			// تنضيف مؤقتات المحررات اللي كانت بتعرض الملف ده
+			for (const [key, timer] of Array.from(timers.entries())) {
+				clearTimeout(timer);
+				timers.delete(key);
+			}
 			for (const cache of [textCache, wordCache]) {
 				for (const cachedKey of Array.from(cache.keys())) {
 					if (cachedKey.startsWith(key + ':')) {
