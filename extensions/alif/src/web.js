@@ -356,10 +356,12 @@ function indentOf(line) {
 
 function computeDiagnostics(document) {
 	const diagnostics = [];
-	const lines = document.getText().split(/\r?\n/);
+	// سطر بسطر بدل getText().split: الملف الكبير ما بيتنسخشش كل ما حد يكتب حرف
+	const count = document.lineCount;
+	const lineAt = (index) => document.lineAt(index).text;
 
-	for (let i = 0; i < lines.length; i++) {
-		const line = lines[i];
+	for (let i = 0; i < count; i++) {
+		const line = lineAt(i);
 		const trimmed = line.trim();
 		if (!trimmed || trimmed.startsWith('#')) {
 			continue;
@@ -369,13 +371,13 @@ function computeDiagnostics(document) {
 		}
 		// السطر اللي بعد فاتحة البلوك لازم يكون متزحزح، إلا لو البلوك فاضي
 		let next = i + 1;
-		while (next < lines.length && lines[next].trim() === '') {
+		while (next < count && lineAt(next).trim() === '') {
 			next++;
 		}
-		if (next >= lines.length) {
+		if (next >= count) {
 			continue;
 		}
-		const nextLine = lines[next];
+		const nextLine = lineAt(next);
 		if (startsWithKeyword(nextLine, DEDENT_KEYWORDS)) {
 			continue;
 		}
@@ -987,21 +989,26 @@ function registerRtlText(context) {
 	const timers = new Map();
 	const apply = (editor) => {
 		if (!editor) {
-			return;
+			return 0;
 		}
 		const document = editor.document;
 		if (!rtlTextApplies(document.uri, document.languageId)) {
 			editor.setDecorations(decoration, []);
-			return;
+			return 0;
 		}
+		// السطور المرئية بس: الملف الكبير ما بيتفحصش كله مع كل ضغطة مفتاح
 		const ranges = [];
-		for (let i = 0; i < document.lineCount; i++) {
-			const line = document.lineAt(i);
-			if (ARABIC_LETTER.test(line.text)) {
-				ranges.push(new vscode.Range(i, 0, i, line.text.length));
+		for (const visible of editor.visibleRanges) {
+			const last = Math.min(visible.end.line, document.lineCount - 1);
+			for (let i = visible.start.line; i <= last; i++) {
+				const line = document.lineAt(i);
+				if (ARABIC_LETTER.test(line.text)) {
+					ranges.push(new vscode.Range(i, 0, i, line.text.length));
+				}
 			}
 		}
 		editor.setDecorations(decoration, ranges);
+		return ranges.length;
 	};
 
 	const schedule = (editor) => {
@@ -1017,17 +1024,38 @@ function registerRtlText(context) {
 	};
 
 	const applyAll = () => {
+		let total = 0;
 		for (const editor of vscode.window.visibleTextEditors) {
-			apply(editor);
+			total += apply(editor);
 		}
+		return total;
 	};
 
 	if (vscode.window.activeTextEditor) {
 		schedule(vscode.window.activeTextEditor);
 	}
+	// الملف المفتوح وقت التفعيل بيوصل أحيانًا قبل ما المحرر يعرف سطوره المرئية،
+	// فبنعيد المحاولة كام مرة بسرعة لحد ما يتزيّن، وبعدها بنقف
+	let settleTries = 0;
+	const settle = () => {
+		if (applyAll() > 0) {
+			return;
+		}
+		settleTries += 1;
+		if (settleTries < 10) {
+			setTimeout(settle, 300);
+		}
+	};
+	setTimeout(settle, 300);
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor((editor) => schedule(editor)),
 		vscode.window.onDidChangeVisibleTextEditors(() => applyAll()),
+		vscode.window.onDidChangeTextEditorVisibleRanges((event) => schedule(event.textEditor)),
+		vscode.workspace.onDidCloseTextDocument((document) => {
+			const key = document.uri.toString();
+			clearTimeout(timers.get(key));
+			timers.delete(key);
+		}),
 		vscode.workspace.onDidChangeTextDocument((event) => {
 			for (const editor of vscode.window.visibleTextEditors) {
 				if (editor.document === event.document) {
