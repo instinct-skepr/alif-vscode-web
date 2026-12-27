@@ -319,22 +319,29 @@ function keywordCompletionItems() {
 
 function registerWordCompletion() {
 	return vscode.languages.registerCompletionItemProvider('alif', {
-		provideCompletionItems(document) {
+		provideCompletionItems(document, position) {
 			const { words, variables } = documentWords(document);
-			// سقف لعدد عناصر الإكمال عشان الملف الكبير ما يبعتش آلاف العناصر كل ضغطة
+			// السقف على المطابقات مش على أول الكلمات: بنفلتر بالبادئة اللي قبل المؤشر
 			const limit = 400;
-			const items = words.slice(0, limit).map((word) => {
+			const line = position ? document.lineAt(position.line).text : '';
+			const before = position ? line.slice(0, position.character) : '';
+			const match = /[\u0600-\u06FFa-zA-Z0-9_]+$/.exec(before);
+			const prefix = match ? match[0] : '';
+			const pool = prefix ? words.filter((word) => word.startsWith(prefix)) : words;
+			const items = pool.slice(0, limit).map((word) => {
 				const item = new vscode.CompletionItem(word, vscode.CompletionItemKind.Text);
 				if (variables.has(word)) {
 					item.kind = vscode.CompletionItemKind.Variable;
 				}
 				return item;
 			});
-			// كلمات اللغة نفسها، مش كلمات الملف بس
+			// كلمات اللغة نفسها، مش كلمات الملف بس (ومفلترة بالبادئة برضه)
 			for (const item of keywordCompletionItems()) {
-				items.push(item);
+				if (!prefix || String(item.label).startsWith(prefix)) {
+					items.push(item);
+				}
 			}
-			return items.slice(0, limit + keywordCompletionItems().length);
+			return items;
 		},
 	});
 }
@@ -792,10 +799,15 @@ function playgroundChannel() {
 }
 
 // السيرفر على خطة مجانية وبيصحى بعد سكون، فأول اتصال بياخد وقت: بنستنى ونعيد بدل ما نفشل فورًا
-function connectPlayground(output) {
+function connectPlayground(output, token) {
 	return new Promise((resolve, reject) => {
 		let tries = 0;
 		const attempt = () => {
+			// الإلغاء بيوقف المحاولات الجديدة بدل ما تفضل تحاول بعد ما المستخدم يقف
+			if (token !== runToken) {
+				reject(new Error('cancelled'));
+				return;
+			}
 			tries += 1;
 			let settled = false;
 			let socket = null;
@@ -821,7 +833,13 @@ function connectPlayground(output) {
 					reject(new Error('connect'));
 					return;
 				}
-				setTimeout(attempt, PLAYGROUND_RETRY_MS);
+				setTimeout(() => {
+					if (token !== runToken) {
+						reject(new Error('cancelled'));
+						return;
+					}
+					attempt();
+				}, PLAYGROUND_RETRY_MS);
 			};
 			try {
 				socket = new WebSocket(PLAYGROUND_URL);
@@ -985,14 +1003,23 @@ function flushOutput(output) {
 	if (!pendingOutput) {
 		return;
 	}
-	const text = pendingOutput;
+	let text = pendingOutput;
 	pendingOutput = '';
-	if (outputChars >= OUTPUT_LIMIT) {
+	const remaining = OUTPUT_LIMIT - outputChars;
+	if (remaining <= 0) {
 		if (!outputTruncated) {
 			outputTruncated = true;
 			output.appendLine('… تم إيقاف العرض: تجاوزت المخرجات الحد المسموح.');
 		}
 		return;
+	}
+	// الدفعة الواحدة ممكن تكون أكبر من الباقي، فبنقصّها بدل ما نتعدّى الحد
+	if (text.length > remaining) {
+		text = text.slice(0, remaining);
+		if (!outputTruncated) {
+			outputTruncated = true;
+			text += '\n… تم إيقاف العرض: تجاوزت المخرجات الحد المسموح.';
+		}
 	}
 	outputChars += text.length;
 	output.append(text);
@@ -1080,9 +1107,13 @@ async function runInBrowser(editor) {
 	}, 2500);
 	try {
 		if (!playgroundSocket || playgroundSocket.readyState > 1) {
-			playgroundSocket = await connectPlayground(output);
+			playgroundSocket = await connectPlayground(output, token);
 		}
 	} catch (error) {
+		if (error && error.message === 'cancelled') {
+			finishRun(output, '');
+			return;
+		}
 		finishRun(output, 'تعذّر الاتصال بسيرفر التشغيل بعد ' + PLAYGROUND_TRIES + ' محاولات. تحقّق من اتصال الإنترنت ثم أعد المحاولة.');
 		return;
 	}
@@ -1199,6 +1230,19 @@ function registerRtlText(context) {
 	});
 	context.subscriptions.push(decoration);
 
+	// VS Code ماعندهاش editor.id، فبنعمل معرّف لكل محرر بنفسه.
+	// قبل كده كان المفتاح undefined فكل المحررات بتتشارك نفس المؤقت
+	const editorIds = new WeakMap();
+	let nextEditorId = 1;
+	const editorKey = (editor) => {
+		let id = editorIds.get(editor);
+		if (!id) {
+			id = nextEditorId++;
+			editorIds.set(editor, id);
+		}
+		return id;
+	};
+	// مفتاح كل مؤقت -> { timer, uri } عشان نعرف نلغي مؤقتات ملف معيّن لما يتقفل
 	const timers = new Map();
 	const apply = (editor) => {
 		if (!editor) {
@@ -1230,14 +1274,17 @@ function registerRtlText(context) {
 		if (!editor) {
 			return;
 		}
-		const key = editor.id;
+		const key = editorKey(editor);
 		if (timers.has(key)) {
 			return;
 		}
-		timers.set(key, setTimeout(() => {
-			timers.delete(key);
-			apply(editor);
-		}, 16));
+		timers.set(key, {
+			uri: editor.document.uri.toString(),
+			timer: setTimeout(() => {
+				timers.delete(key);
+				apply(editor);
+			}, 16)
+		});
 	};
 
 	const applyAll = () => {
@@ -1258,10 +1305,13 @@ function registerRtlText(context) {
 		vscode.window.onDidChangeVisibleTextEditors(() => applyAll()),
 		vscode.window.onDidChangeTextEditorVisibleRanges((event) => schedule(event.textEditor)),
 		vscode.workspace.onDidCloseTextDocument((document) => {
+			const key = document.uri.toString();
 			// تنضيف مؤقتات المحررات اللي كانت بتعرض الملف ده
-			for (const [key, timer] of Array.from(timers.entries())) {
-				clearTimeout(timer);
-				timers.delete(key);
+			for (const [editorId, entry] of Array.from(timers.entries())) {
+				if (entry.uri === key) {
+					clearTimeout(entry.timer);
+					timers.delete(editorId);
+				}
 			}
 			for (const cache of [textCache, wordCache]) {
 				for (const cachedKey of Array.from(cache.keys())) {
