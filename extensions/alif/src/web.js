@@ -417,6 +417,17 @@ function indentOf(line) {
 	return line.length - line.trimStart().length;
 }
 
+const INDENT_UNIT = '    ';
+const LEGACY_FOR = 'لاجل';
+
+// تشخيص واحد بكود وإصلاح سريع؛ الكود هو اللي بيحدد نوع الإصلاح بعدين
+function alifDiagnostic(range, message, code, severity) {
+	const diagnostic = new vscode.Diagnostic(range, message, severity || vscode.DiagnosticSeverity.Warning);
+	diagnostic.source = 'ألف';
+	diagnostic.code = code;
+	return diagnostic;
+}
+
 function computeDiagnostics(document) {
 	const diagnostics = [];
 	// قياس عادل على 20 ألف سطر (تسخين + 9 محاولات + الوسيط): lineAt = 0.61-0.83 مللي،
@@ -427,8 +438,34 @@ function computeDiagnostics(document) {
 	for (let i = 0; i < count; i++) {
 		const line = lineAt(i);
 		const trimmed = line.trim();
-		if (!trimmed || trimmed.startsWith('#')) {
+		if (!trimmed) {
 			continue;
+		}
+		// مسافة بادئة مختلطة: تاب ومسافات مع بعض في نفس السطر
+		const lead = line.slice(0, line.length - line.trimStart().length);
+		if (lead.indexOf('\t') !== -1 && lead.indexOf(' ') !== -1) {
+			diagnostics.push(
+				alifDiagnostic(
+					new vscode.Range(i, 0, i, lead.length),
+					'الإزاحة مختلطة: مسافات وتاب في نفس السطر. استخدم مسافات فقط.',
+					'tabs'
+				)
+			);
+		}
+		if (trimmed.startsWith('#')) {
+			continue;
+		}
+		// الصيغة القديمة "لاجل" اتغيّرت لـ"لكل"
+		const legacy = new RegExp('(^|[\\s(])' + LEGACY_FOR + '([\\s(]|$)').exec(line);
+		if (legacy) {
+			const start = legacy.index + legacy[1].length;
+			diagnostics.push(
+				alifDiagnostic(
+					new vscode.Range(i, start, i, start + LEGACY_FOR.length),
+					'«لاجل» صيغة قديمة، والكلمة الحالية هي «لكل».',
+					'legacy-for'
+				)
+			);
 		}
 		if (!startsWithKeyword(line, BLOCK_OPENERS)) {
 			continue;
@@ -447,15 +484,73 @@ function computeDiagnostics(document) {
 		}
 		if (indentOf(nextLine) <= indentOf(line)) {
 			diagnostics.push(
-				new vscode.Diagnostic(
+				alifDiagnostic(
 					new vscode.Range(next, 0, next, nextLine.length),
 					`السطر التالي لـ"${trimmed.split(/[\s(]/)[0]}" يجب أن يكون مُزاحًا داخل البلوك`,
-					vscode.DiagnosticSeverity.Warning
+					'indent'
 				)
 			);
 		}
 	}
 	return diagnostics;
+}
+
+// إصلاح سريع للحالات اللي ليها حل واضح، وبس. أي تشخيص بلا إصلاح آمن مابيظهرش له زر
+function registerCodeActions() {
+	return vscode.languages.registerCodeActionsProvider(
+		'alif',
+		{
+			provideCodeActions(document, range, context) {
+				const actions = [];
+				for (const diagnostic of context.diagnostics) {
+					if (diagnostic.source !== 'ألف') {
+						continue;
+					}
+					if (diagnostic.code === 'indent') {
+						const line = document.lineAt(diagnostic.range.start.line);
+						actions.push(
+							quickFix(document, diagnostic, 'أضف إزاحة داخل البلوك', [
+								vscode.TextEdit.insert(new vscode.Position(line.lineNumber, 0), INDENT_UNIT)
+							])
+						);
+					} else if (diagnostic.code === 'legacy-for') {
+						actions.push(
+							quickFix(document, diagnostic, 'استبدل «لاجل» بـ«لكل»', [
+								vscode.TextEdit.replace(diagnostic.range, 'لكل')
+							])
+						);
+					} else if (diagnostic.code === 'tabs') {
+						const line = document.lineAt(diagnostic.range.start.line);
+						const lead = line.text.slice(0, line.text.length - line.text.trimStart().length);
+						const spaces = lead.replace(/\t/g, INDENT_UNIT);
+						if (spaces !== lead) {
+							actions.push(
+								quickFix(document, diagnostic, 'حوّل الإزاحة إلى مسافات', [
+									vscode.TextEdit.replace(
+										new vscode.Range(line.lineNumber, 0, line.lineNumber, lead.length),
+										spaces
+									)
+								])
+							);
+						}
+					}
+				}
+				return actions;
+			}
+		},
+		{ providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }
+	);
+}
+
+function quickFix(document, diagnostic, title, edits) {
+	const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+	action.diagnostics = [diagnostic];
+	action.edit = new vscode.WorkspaceEdit();
+	for (const edit of edits) {
+		action.edit.replace(document.uri, edit.range, edit.newText);
+	}
+	action.isPreferred = true;
+	return action;
 }
 
 function registerDiagnostics(context) {
@@ -1408,6 +1503,7 @@ function activate(context) {
 	context.subscriptions.push(registerWordCompletion());
 	registerAutoImport(context);
 	registerDiagnostics(context);
+	context.subscriptions.push(registerCodeActions());
 	context.subscriptions.push(registerRtlCommand());
 	context.subscriptions.push(registerRtlPreview(context));
 	context.subscriptions.push(registerRunCommand());
