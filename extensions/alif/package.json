@@ -3,7 +3,7 @@
   "displayName": "Alif: لغة الف (Arabic programming language)",
   "description": "Alif (الف) language support: syntax highlighting, hover docs, completion, signature help, formatting, diagnostics, snippets, a dark theme, file icons and a right-to-left preview. لغة برمجة عربية.",
   "publisher": "skepr",
-  "version": "0.9.1",
+  "version": "0.8.3",
   "license": "MIT",
   "icon": "imgs/icon.png",
   "homepage": "https://aliflang.org",
@@ -93,7 +93,7 @@
       },
       {
         "command": "alif.toggleRtlText",
-        "title": "تشغيل/إيقاف اتجاه النص من اليمين",
+        "title": "تشغيل/إيقاف اتجاه النص من اليمين لليسار",
         "category": "Alif"
       }
     ],
@@ -215,17 +215,17 @@
           "type": "string",
           "default": "alif",
           "scope": "machine-overridable",
-          "markdownDescription": "مسار مفسّر الف. الافتراضي `alif` يعني إنه موجود في `PATH`. بيتستخدم في أمر \"تشغيل الملف\" على الديسكتوب بس."
+          "markdownDescription": "مسار مفسّر ألف. القيمة الافتراضية `alif` تعني أنه موجود في `PATH`. يُستخدم في أمر \"تشغيل الملف\" على الديسكتوب فقط."
         },
         "alif.rtlText": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "يعرض كل سطر فيه عربي من اليمين للشمال في المحرر العادي (من غير نسخة ألف المعدّلة). السطور اللاتينية تفضل زي ما هي. في نسخة ألف المعدّلة الخيار ده بيتجاهل نفسه لأن المحرر بيعمل الاتجاه بنفسه."
+          "markdownDescription": "يعرض كل سطر فيه عربي من اليمين إلى اليسار في المحرر العادي (من غير نسخة ألف المعدّلة). السطور اللاتينية تبقى كما هي. في نسخة ألف المعدّلة يُتجاهل هذا الخيار لأن المحرر يتولى الاتجاه بنفسه. ملاحظة: العرض يتغيّر فقط، أما التحديد بالموس فيظل محسوبًا من اليسار، فقد يبدو معكوسًا في الأسطر المعروضة من اليمين."
         },
         "alif.rtlTextAllFiles": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "يفرض اتجاه النص على أي ملف، مش ملفات `.alif` بس."
+          "markdownDescription": "يفرض اتجاه النص على أي ملف، وليس على ملفات `.alif` فقط."
         }
       }
     },
@@ -238,7 +238,7 @@
         "editor.quickSuggestions": {
           "strings": "on"
         },
-        "editor.fontFamily": "'MiSans Arabic', 'DejaVu Sans Mono', 'Noto Sans Mono', 'Liberation Mono', Consolas, 'Courier New', monospace",
+        "editor.fontFamily": "\"Courier New\", \"DejaVu Sans Mono\", Consolas, \"Liberation Mono\", monospace",
         "editor.unicodeHighlight.ambiguousCharacters": false,
         "editor.unicodeHighlight.nonBasicASCII": false,
         "editor.unicodeHighlight.invisibleCharacters": false,
