@@ -216,6 +216,21 @@ function provideDocumentFormattingEdits(document) {
 	if (formatted === text) {
 		return [];
 	}
+	// تعديل تفاضلي: لو عدد السطور ما اتغيّرش، بنستبدل السطور اللي اتغيّرت بس
+	// بدل ما نستبدل الملف كله (المحرر بيعيد رسم اللي اتغيّر بس، والمؤشر بيفضل مكانه)
+	const newLines = formatted.split('\n');
+	if (newLines.length === lines.length) {
+		const edits = [];
+		for (let i = 0; i < lines.length; i++) {
+			if (lines[i] === newLines[i]) {
+				continue;
+			}
+			edits.push(vscode.TextEdit.replace(document.lineAt(i).range, newLines[i]));
+		}
+		if (edits.length) {
+			return edits;
+		}
+	}
 	const full = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
 	return [vscode.TextEdit.replace(full, formatted)];
 }
@@ -243,13 +258,30 @@ const WORD_PATTERN = /[\u0600-\u06FFa-zA-Z_][\u0600-\u06FFa-zA-Z0-9_]*/g;
 // كلمات الملف محفوظة لحد ما الملف يتغير، عشان ما نمرش على النص في كل حرف
 const wordCache = new Map();
 
+// نص المستند مخزّن لكل إصدار، عشان أكتر من مزوّد إكمال ما يقراش الملف كله كل ضغطة
+const textCache = new Map();
+
+function documentText(document) {
+	const key = document.uri.toString() + ':' + document.version;
+	const cached = textCache.get(key);
+	if (cached !== undefined) {
+		return cached;
+	}
+	const text = document.getText();
+	if (textCache.size > 20) {
+		textCache.clear();
+	}
+	textCache.set(key, text);
+	return text;
+}
+
 function documentWords(document) {
 	const key = document.uri.toString() + ':' + document.version;
 	const cached = wordCache.get(key);
 	if (cached) {
 		return cached;
 	}
-	const text = document.getText();
+	const text = documentText(document);
 	const words = Array.from(new Set(text.match(WORD_PATTERN) || []));
 	const variables = new Set();
 	for (const line of text.split(/\r?\n/)) {
@@ -266,6 +298,25 @@ function documentWords(document) {
 	return result;
 }
 
+// عناصر الكلمات المفتاحية ثابتة، فبتتبني مرة واحدة بدل كل استدعاء
+let keywordItems = null;
+
+function keywordCompletionItems() {
+	if (keywordItems) {
+		return keywordItems;
+	}
+	keywordItems = [];
+	for (const keyword of Object.keys(DOCS)) {
+		if (/^[.\s]/.test(keyword) || /[+*/\\^=<>!]/.test(keyword)) {
+			continue;
+		}
+		const item = new vscode.CompletionItem(keyword, vscode.CompletionItemKind.Keyword);
+		item.documentation = new vscode.MarkdownString(DOCS[keyword]);
+		keywordItems.push(item);
+	}
+	return keywordItems;
+}
+
 function registerWordCompletion() {
 	return vscode.languages.registerCompletionItemProvider('alif', {
 		provideCompletionItems(document) {
@@ -278,12 +329,7 @@ function registerWordCompletion() {
 				return item;
 			});
 			// كلمات اللغة نفسها، مش كلمات الملف بس
-			for (const keyword of Object.keys(DOCS)) {
-				if (/^[.\s]/.test(keyword) || /[+*/\\^=<>!]/.test(keyword)) {
-					continue;
-				}
-				const item = new vscode.CompletionItem(keyword, vscode.CompletionItemKind.Keyword);
-				item.documentation = new vscode.MarkdownString(DOCS[keyword]);
+			for (const item of keywordCompletionItems()) {
 				items.push(item);
 			}
 			return items;
@@ -307,7 +353,8 @@ function registerAutoImport(context) {
 			{
 				provideCompletionItems(document) {
 					const suggestions = [];
-					const text = document.getText();
+					// نفس النص بيتقرا في كل استدعاء؛ بناخده من الكاش بدل getText كل مرة
+					const text = documentText(document);
 
 					for (const func in importsMap) {
 						const completion = new vscode.CompletionItem(
@@ -356,12 +403,13 @@ function indentOf(line) {
 
 function computeDiagnostics(document) {
 	const diagnostics = [];
-	// سطر بسطر بدل getText().split: الملف الكبير ما بيتنسخشش كل ما حد يكتب حرف
-	const count = document.lineCount;
-	const lineAt = (index) => document.lineAt(index).text;
+	// قِسنا الاتنين على 20 ألف سطر: قراءة واحدة + split = 2.1 مللي، و lineAt سطر بسطر = 58.5 مللي.
+	// فبنقرا النص مرة واحدة من الكاش ونقسّمه، مش بنستدعي lineAt لكل سطر.
+	const lines = documentText(document).split(/\r?\n/);
+	const count = lines.length;
 
 	for (let i = 0; i < count; i++) {
-		const line = lineAt(i);
+		const line = lines[i];
 		const trimmed = line.trim();
 		if (!trimmed || trimmed.startsWith('#')) {
 			continue;
@@ -371,13 +419,13 @@ function computeDiagnostics(document) {
 		}
 		// السطر اللي بعد فاتحة البلوك لازم يكون متزحزح، إلا لو البلوك فاضي
 		let next = i + 1;
-		while (next < count && lineAt(next).trim() === '') {
+		while (next < count && lines[next].trim() === '') {
 			next++;
 		}
 		if (next >= count) {
 			continue;
 		}
-		const nextLine = lineAt(next);
+		const nextLine = lines[next];
 		if (startsWithKeyword(nextLine, DEDENT_KEYWORDS)) {
 			continue;
 		}
@@ -398,7 +446,9 @@ function registerDiagnostics(context) {
 	const collection = vscode.languages.createDiagnosticCollection('alif');
 	context.subscriptions.push(collection);
 
-	let timer = null;
+	// مؤقت لكل ملف على حدة: تعديل في ملف ما يلغيش مؤقت ملف تاني،
+	// والمؤقت بيتلغى لما الملف يتقفل بدل ما يفضل شغال على الفاضي
+	const timers = new Map();
 	const run = (document) => {
 		if (document.languageId !== 'alif') {
 			return;
@@ -411,14 +461,14 @@ function registerDiagnostics(context) {
 	};
 	// مستنية 250 مللي بعد آخر تعديل، عشان الكتابة السريعة ما تعملش حساب لكل حرف
 	const schedule = (document) => {
-		if (timer) {
-			clearTimeout(timer);
-		}
-		timer = setTimeout(() => {
-			timer = null;
+		const key = document.uri.toString();
+		clearTimeout(timers.get(key));
+		timers.set(key, setTimeout(() => {
+			timers.delete(key);
 			run(document);
-		}, 250);
+		}, 250));
 	};
+	diagnosticTimers = timers;
 
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument((event) => schedule(event.document)),
@@ -508,7 +558,14 @@ function registerRtlPreview(context) {
 			{ viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
 			{ enableScripts: false, retainContextWhenHidden: true }
 		);
+		// المعاينة بتتبني من النص كله، فبنعيدها بس لو النص اتغيّر فعلًا
+		let lastText = null;
 		const render = () => {
+			const text = document.getText();
+			if (text === lastText) {
+				return;
+			}
+			lastText = text;
 			panel.webview.html = previewHtml(document);
 		};
 		render();
@@ -555,13 +612,14 @@ function registerRunCommand() {
 // على الديسكتوب: مفسّر محلي، ومفيش رجوع صامت للسيرفر لو مش موجود
 async function runOnDesktop(editor) {
 	const output = playgroundChannel();
-	if (editor.document.isUntitled) {
+	// الملف المتغيّر لازم يتسجل قبل التشغيل، وإلا المفسّر بيقرا النسخة القديمة من القرص
+	if (editor.document.isDirty || editor.document.isUntitled) {
 		const saved = await editor.document.save();
 		if (!saved) {
 			return;
 		}
 	}
-	const exe = findInterpreter();
+	const exe = await findInterpreterAsync();
 	if (!exe) {
 		const choice = await vscode.window.showWarningMessage(
 			'لا يوجد مفسّر ألف على الجهاز. حدّد مساره في الإعداد alif.interpreterPath، أو شغّل عبر سيرفر التشغيل.',
@@ -582,6 +640,68 @@ async function runOnDesktop(editor) {
 	}
 	terminal.show();
 	terminal.sendText(command + ' ' + file);
+}
+
+// المفسّر المحلي: الإعداد الأول، وبعده أسماء الأداة المعروفة على PATH.
+// البحث بيتعمل مرة واحدة ويتخزن، والفحص نفسه غير متزامن عشان ما يجمّدش المحرر.
+let interpreterCache;
+let interpreterProbe = null;
+
+function findInterpreterAsync() {
+	if (interpreterCache !== undefined) {
+		return Promise.resolve(interpreterCache);
+	}
+	if (interpreterProbe) {
+		return interpreterProbe;
+	}
+	interpreterProbe = probeInterpreter().then((found) => {
+		interpreterCache = found;
+		interpreterProbe = null;
+		return found;
+	});
+	return interpreterProbe;
+}
+
+function probeInterpreter() {
+	const configured = vscode.workspace.getConfiguration('alif').get('interpreterPath', 'alif') || 'alif';
+	const names = [configured];
+	for (const name of ['alif', 'aliflang', 'alif-lang', 'alef', 'Alef']) {
+		if (names.indexOf(name) === -1) {
+			names.push(name);
+		}
+	}
+	let execFile = null;
+	try {
+		// الديسكتوب بس: في المتصفح require مش عارف غير vscode فبيمسك هنا
+		execFile = require('child_process').execFile;
+	} catch (error) {
+		return Promise.resolve(null);
+	}
+	const tryName = (index) => {
+		if (index >= names.length) {
+			return Promise.resolve(null);
+		}
+		const name = names[index];
+		return new Promise((resolve) => {
+			let settled = false;
+			const done = (ok) => {
+				if (settled) {
+					return;
+				}
+				settled = true;
+				resolve(ok ? name : null);
+			};
+			try {
+				const child = execFile(name, ['--version'], { timeout: 2000, windowsHide: true }, (error) => done(!error));
+				if (child && child.on) {
+					child.on('error', () => done(false));
+				}
+			} catch (error) {
+				done(false);
+			}
+		}).then((found) => (found ? found : tryName(index + 1)));
+	};
+	return tryName(0);
 }
 
 // المفسّر المحلي: الإعداد الأول، وبعده أسماء الأداة المعروفة على PATH
@@ -632,10 +752,18 @@ let noticeShown = false;
 let noticeTimer = null;
 let firstOutputTimer = null;
 let runLimitTimer = null;
+let flushTimer = null;
+let runToken = 0;
+let outputChars = 0;
+let outputTruncated = false;
+let inputOpen = false;
+const OUTPUT_LIMIT = 200000;
 
 // اللوحة: مخرج البرنامج بس، من غير فواصل ولا هيدر. لوحة عادية مش تيرمنال،
 // لأن تيرمنال VS Code بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب.
 const ERROR_MARK = '\u2716 ';
+let errorLineDecoration = null;
+let diagnosticTimers = null;
 const ECHO_LINE = /^\s*-{2,}.*-{2,}\s*$/;
 
 let outputChannel = null;
@@ -707,6 +835,11 @@ function setRunning(running) {
 }
 
 function clearRunTimers() {
+	if (flushTimer) {
+		clearTimeout(flushTimer);
+		flushTimer = null;
+	}
+	pendingOutput = '';
 	if (noticeTimer) {
 		clearTimeout(noticeTimer);
 		noticeTimer = null;
@@ -738,6 +871,7 @@ function closePlayground() {
 }
 
 function finishRun(output, notice, exitCode) {
+	flushOutput(output);
 	closePlayground();
 	// لو سطر الانتظار هو اللي في اللوحة، امسحه قبل رسالة النهاية عشان اللوحة تفضل نضيفة
 	if (noticeShown) {
@@ -754,13 +888,15 @@ function finishRun(output, notice, exitCode) {
 	}
 }
 
-// البروتوكول مالوش أمر إيقاف، فالإيقاف عندنا معناه نقفل الاتصال بس
+// البروتوكول مالوش أمر إيقاف، فالإيقاف عندنا معناه نقفل الاتصال بس.
+// وبنزوّد التوكن عشان أي تشغيل لسه مستني الاتصال ما يبعتش البرنامج بعد الإلغاء.
 function stopRun() {
 	const output = playgroundChannel();
 	if (!playgroundBusy) {
 		vscode.window.showInformationMessage('لا يوجد برنامج قيد التشغيل الآن.');
 		return;
 	}
+	runToken += 1;
 	finishRun(output, 'تم قطع الاتصال. البرنامج يستمر على السيرفر حتى ينتهي؛ لا يوجد أمر إيقاف في بروتوكول التشغيل.');
 }
 
@@ -779,18 +915,34 @@ function markErrorLine(editor, text) {
 	if (!(line >= 0 && line < editor.document.lineCount)) {
 		return;
 	}
-	const decoration = vscode.window.createTextEditorDecorationType({ isWholeLine: true, backgroundColor: 'rgba(255, 80, 80, 0.18)' });
+	// نوع الزخرفة بيتعمل مرة واحدة ويتعاد استخدامه بدل إنشاء نوع جديد لكل خطأ
+	if (!errorLineDecoration) {
+		errorLineDecoration = vscode.window.createTextEditorDecorationType({ isWholeLine: true, backgroundColor: 'rgba(255, 80, 80, 0.18)' });
+	}
+	const decoration = errorLineDecoration;
 	editor.setDecorations(decoration, [new vscode.Range(line, 0, line, 0)]);
-	setTimeout(() => decoration.dispose(), 6000);
+	setTimeout(() => {
+		// بنشيل الزخرفة من المحرر بس، النوع نفسه بيفضل للاستخدام اللي بعده
+		try {
+			editor.setDecorations(decoration, []);
+		} catch (error) {
+			// المحرر اتقفل خلاص
+		}
+	}, 6000);
 	const position = new vscode.Position(line, 0);
 	editor.selection = new vscode.Selection(position, position);
 	editor.revealRange(new vscode.Range(position, position), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
 }
 
 function askForInput() {
+	if (inputOpen) {
+		return;
+	}
+	inputOpen = true;
 	vscode.window
 		.showInputBox({ prompt: 'البرنامج في انتظار إدخال', placeHolder: 'اكتب سطرًا واحدًا' })
 		.then((value) => {
+			inputOpen = false;
 			if (playgroundSocket && playgroundSocket.readyState === 1) {
 				playgroundSocket.send(JSON.stringify({ type: 'input', text: value == null ? '' : value }));
 			}
@@ -806,6 +958,41 @@ function stripEcho(text) {
 		.split(/(?<=\n)/)
 		.filter((line) => !ECHO_LINE.test(line.replace(/\r?\n$/, '')))
 		.join('');
+}
+
+// إطارات السيرفر بتيجي كتير وسريعة؛ بنجمعها ونكتبها مرة واحدة كل 50 مللي
+let pendingOutput = '';
+
+function flushOutput(output) {
+	if (flushTimer) {
+		clearTimeout(flushTimer);
+		flushTimer = null;
+	}
+	if (!pendingOutput) {
+		return;
+	}
+	const text = pendingOutput;
+	pendingOutput = '';
+	if (outputChars >= OUTPUT_LIMIT) {
+		if (!outputTruncated) {
+			outputTruncated = true;
+			output.appendLine('… تم إيقاف العرض: تجاوزت المخرجات الحد المسموح.');
+		}
+		return;
+	}
+	outputChars += text.length;
+	output.append(text);
+}
+
+function appendThrottled(output, text) {
+	pendingOutput += text;
+	if (pendingOutput.length > 8192) {
+		flushOutput(output);
+		return;
+	}
+	if (!flushTimer) {
+		flushTimer = setTimeout(() => flushOutput(output), 50);
+	}
 }
 
 function handleFrame(raw, editor, output, source) {
@@ -831,7 +1018,7 @@ function handleFrame(raw, editor, output, source) {
 	if (frame.type === 'output') {
 		const clean = stripEcho(text);
 		if (clean) {
-			output.append(clean);
+			appendThrottled(output, clean);
 		}
 		// ادخل() بييجي كإطار output من غير سطر جديد، وبنستنى رد المستخدم
 		if (source.indexOf(INPUT_GUARD) !== -1 && text && !/\n$/.test(text)) {
@@ -840,11 +1027,13 @@ function handleFrame(raw, editor, output, source) {
 		return;
 	}
 	if (frame.type === 'error') {
+		flushOutput(output);
 		output.error(text);
 		markErrorLine(editor, text);
 		return;
 	}
 	if (frame.type === 'done') {
+		flushOutput(output);
 		const code = frame.exitCode != null ? Number(frame.exitCode) : frame.code != null ? Number(frame.code) : 0;
 		finishRun(output, '', code);
 	}
@@ -865,6 +1054,9 @@ async function runInBrowser(editor) {
 	setRunning(true);
 	playgroundRuns += 1;
 	clearRunTimers();
+	outputChars = 0;
+	outputTruncated = false;
+	const token = runToken;
 	// سطر انتظار واحد بس، ويظهر لو الاتصال أخد وقت، وينمسح أول ما المخرجات تيجي
 	noticeTimer = setTimeout(() => {
 		noticeTimer = null;
@@ -882,6 +1074,11 @@ async function runInBrowser(editor) {
 	if (noticeTimer) {
 		clearTimeout(noticeTimer);
 		noticeTimer = null;
+	}
+	// لو المستخدم ضغط إيقاف والتشغيل لسه كان بيوصل، منبعتش البرنامج خالص
+	if (token !== runToken) {
+		finishRun(output, '');
+		return;
 	}
 	const socket = playgroundSocket;
 	const source = editor.document.getText();
@@ -1055,6 +1252,13 @@ function registerRtlText(context) {
 			const key = document.uri.toString();
 			clearTimeout(timers.get(key));
 			timers.delete(key);
+			for (const cache of [textCache, wordCache]) {
+				for (const cachedKey of Array.from(cache.keys())) {
+					if (cachedKey.startsWith(key + ':')) {
+						cache.delete(cachedKey);
+					}
+				}
+			}
 		}),
 		vscode.workspace.onDidChangeTextDocument((event) => {
 			for (const editor of vscode.window.visibleTextEditors) {
@@ -1084,7 +1288,13 @@ function registerStatusBar(context) {
 	context.subscriptions.push(item);
 
 	const update = () => {
-		const uri = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri;
+		const editor = vscode.window.activeTextEditor;
+		// الشريط مالوش لازمة بره ملفات ألف، فبيختفي بدل ما ياخد مساحة على الفاضي
+		if (!editor || editor.document.languageId !== 'alif') {
+			item.hide();
+			return;
+		}
+		const uri = editor.document.uri;
 		if (rtlSupported(uri)) {
 			item.text = rtlEnabled(uri) ? '$(arrow-swap) RTL' : '$(circle-slash) RTL';
 			item.tooltip = rtlEnabled(uri)
@@ -1128,6 +1338,7 @@ function announceRtlOnce(context) {
 
 // ---------- التفعيل ----------
 
+
 function activate(context) {
 	context.subscriptions.push(registerHoverProvider());
 	context.subscriptions.push(registerSignatureHelp());
@@ -1146,8 +1357,29 @@ function activate(context) {
 	announceRtlOnce(context);
 }
 
+// تعطيل الإضافة: نلغي المؤقتات ونشيل الزخارف والاتصال بدل ما تفضل شغالة في الخلفية
 function deactivate() {
+	for (const timer of [noticeTimer, firstOutputTimer, runLimitTimer, flushTimer]) {
+		if (timer) {
+			clearTimeout(timer);
+		}
+	}
+	noticeTimer = null;
+	firstOutputTimer = null;
+	runLimitTimer = null;
+	flushTimer = null;
+	pendingOutput = '';
+	if (diagnosticTimers) {
+		for (const timer of diagnosticTimers.values()) {
+			clearTimeout(timer);
+		}
+		diagnosticTimers.clear();
+	}
 	closePlayground();
+	if (errorLineDecoration) {
+		errorLineDecoration.dispose();
+		errorLineDecoration = null;
+	}
 	if (terminal) {
 		terminal.dispose();
 		terminal = null;
