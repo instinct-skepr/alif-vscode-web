@@ -419,10 +419,12 @@ function indentOf(line) {
 
 const INDENT_UNIT = '    ';
 const LEGACY_FOR = 'لاجل';
+// مرة واحدة برّه اللوب: بناء RegExp لكل سطر كان بيتكرر 20 ألف مرة
+const LEGACY_RE = new RegExp('(^|[\\s(])' + LEGACY_FOR + '([\\s)]|$)');
 
 // تشخيص واحد بكود وإصلاح سريع؛ الكود هو اللي بيحدد نوع الإصلاح بعدين
 function alifDiagnostic(range, message, code, severity) {
-	const diagnostic = new vscode.Diagnostic(range, message, severity || vscode.DiagnosticSeverity.Warning);
+	const diagnostic = new vscode.Diagnostic(range, message, severity ?? vscode.DiagnosticSeverity.Warning);
 	diagnostic.source = 'ألف';
 	diagnostic.code = code;
 	return diagnostic;
@@ -442,7 +444,7 @@ function computeDiagnostics(document) {
 			continue;
 		}
 		// مسافة بادئة مختلطة: تاب ومسافات مع بعض في نفس السطر
-		const lead = line.slice(0, line.length - line.trimStart().length);
+		const lead = line.slice(0, indentOf(line));
 		if (lead.indexOf('\t') !== -1 && lead.indexOf(' ') !== -1) {
 			diagnostics.push(
 				alifDiagnostic(
@@ -455,8 +457,11 @@ function computeDiagnostics(document) {
 		if (trimmed.startsWith('#')) {
 			continue;
 		}
-		// الصيغة القديمة "لاجل" اتغيّرت لـ"لكل"
-		const legacy = new RegExp('(^|[\\s(])' + LEGACY_FOR + '([\\s(]|$)').exec(line);
+		// بنقنّع النصوص والتعليقات بنفس الطول عشان مانطابقش جوه نص أو تعليق
+		const masked = line
+			.replace(/"[^"]*"/g, (m) => '"' + ' '.repeat(Math.max(0, m.length - 2)) + '"')
+			.replace(/#.*/, (m) => ' '.repeat(m.length));
+		const legacy = LEGACY_RE.exec(masked);
 		if (legacy) {
 			const start = legacy.index + legacy[1].length;
 			diagnostics.push(
@@ -508,9 +513,18 @@ function registerCodeActions() {
 					}
 					if (diagnostic.code === 'indent') {
 						const line = document.lineAt(diagnostic.range.start.line);
+						// إزاحة الأب: أقرب سطر غير فاضي فوق السطر اللي عليه التشخيص
+						let parent = line.lineNumber - 1;
+						while (parent >= 0 && document.lineAt(parent).text.trim() === '') {
+							parent--;
+						}
+						const target = ' '.repeat((parent >= 0 ? indentOf(document.lineAt(parent).text) : 0) + INDENT_UNIT.length);
 						actions.push(
 							quickFix(document, diagnostic, 'أضف إزاحة داخل البلوك', [
-								vscode.TextEdit.insert(new vscode.Position(line.lineNumber, 0), INDENT_UNIT)
+								vscode.TextEdit.replace(
+									new vscode.Range(line.lineNumber, 0, line.lineNumber, indentOf(line.text)),
+									target
+								)
 							])
 						);
 					} else if (diagnostic.code === 'legacy-for') {
@@ -521,8 +535,8 @@ function registerCodeActions() {
 						);
 					} else if (diagnostic.code === 'tabs') {
 						const line = document.lineAt(diagnostic.range.start.line);
-						const lead = line.text.slice(0, line.text.length - line.text.trimStart().length);
-						const spaces = lead.replace(/\t/g, INDENT_UNIT);
+						const lead = line.text.slice(0, indentOf(line.text));
+						const spaces = expandTabs(lead);
 						if (spaces !== lead) {
 							actions.push(
 								quickFix(document, diagnostic, 'حوّل الإزاحة إلى مسافات', [
@@ -542,13 +556,21 @@ function registerCodeActions() {
 	);
 }
 
+// توسيع التاب حسب العمود اللي واقف فيه، مش أربع مسافات ثابتة
+function expandTabs(lead) {
+	let out = '';
+	for (const ch of lead) {
+		out += ch === '\t' ? ' '.repeat(INDENT_UNIT.length - (out.length % INDENT_UNIT.length)) : ch;
+	}
+	return out;
+}
+
 function quickFix(document, diagnostic, title, edits) {
 	const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
 	action.diagnostics = [diagnostic];
 	action.edit = new vscode.WorkspaceEdit();
-	for (const edit of edits) {
-		action.edit.replace(document.uri, edit.range, edit.newText);
-	}
+	// set بيحافظ على نوع كل TextEdit (إدراج/استبدال) بدل ما نحوّلهم كلهم لـreplace
+	action.edit.set(document.uri, edits);
 	action.isPreferred = true;
 	return action;
 }
