@@ -14,7 +14,7 @@ const RTL_NOTICE_KEY = 'alif.rtlNoticeShown';
 // ---------- أدوات مشتركة ----------
 
 function isWeb() {
-	return true;
+	return !!(vscode.env && vscode.env.uiKind === vscode.UIKind.Web);
 }
 
 function activeEditor() {
@@ -42,7 +42,7 @@ const DOCS = {
 	اواذا:
 		"أداة تُستخدم بعد 'اذا' لإضافة شرط جديد يُنفذ في حال لم يتحقق الشرط الأول.\n\nمثال:\n\nاذا س < ص\n\n    اطبع('س أصغر من ص')\n\nاواذا س = ص\n\n    اطبع('س تساوي ص')",
 	والا: "أداة تُستخدم مع 'اذا' و 'اواذا' لتنفيذ شفرة معين في حال لم تتحقق أي من الشروط السابقة.\n\nمثال:\n\nاذا س < ص\n\n    اطبع('س أصغر من ص')\n\nوالا\n\n    اطبع('س أكبر من أو يساوي ص')",
-	لاجل: "حلقة تكرارية تُستخدم لتنفيذ الشفرة عدة مرات بناءً على نطاق محدد.\n\nمثال:\n\nلاجل ب في مدى(10)\n\n    اطبع(ب)\n\nتتكرر الحلقة من 0 إلى 9 يعني 10 مرات، وتطبع قيمة ب في كل تكرار.",
+	لكل: "حلقة تكرارية تُستخدم لتنفيذ الشفرة عدة مرات بناءً على نطاق محدد.\n\nمثال:\n\nلكل ب في مدى(10)\n\n    اطبع(ب)\n\nتتكرر الحلقة من 0 إلى 9 يعني 10 مرات، وتطبع قيمة ب في كل تكرار.",
 	ارجع: "دالة تُستخدم داخل الدوال لإرجاع قيمة معينة عند استدعاء الدالة.",
 	استمر:
 		"تُستخدم داخل الحلقات لتخطي التكرار الحالي والانتقال إلى التكرار التالي.\n\nمثال:\n\nاذا س == 4\n\n    س += 3\n\n    استمر",
@@ -57,7 +57,7 @@ const DOCS = {
 	عشري: "دالة لتحويل النص إلى عدد عشري (كسري).\n\nمثال:\n\nرقم = عشري('12.34')",
 	نص: "دالة لتحويل أي قيمة إلى نص.\n\nمثال:\n\nاطبع(نص(123))",
 	طول: "ترجع عدد عناصر النص أو المصفوفة.\n\nمثال:\n\nاطبع(طول('الف'))",
-	مدى: "تُنشئ مدى من الأرقام يُستخدم في الحلقات.\n\nمثال:\n\nلاجل ب في مدى(0, 10)",
+	مدى: "تُنشئ مدى من الأرقام يُستخدم في الحلقات.\n\nمثال:\n\nلكل ب في مدى(0, 10)",
 	نهاية: "تُستخدم لإغلاق بلوك صراحةً عند الحاجة.",
 	حاول: "تُستخدم لتجربة شفرة قد يحدث فيها خطأ.\n\nمثال:\n\nحاول\n\n    اطبع(1)\n\nخلل\n\n    اطبع('حصل خطأ')",
 	خلل: "تُنفذ لو حصل خطأ داخل 'حاول'.",
@@ -137,7 +137,7 @@ function registerHoverProvider() {
 
 const SIGNATURES = {
 	اطبع: { label: 'اطبع(القيمة)', params: ['القيمة المطلوب طباعتها'] },
-	ادخل: { label: 'ادخل(الرسالة)', params: ['الرسالة اللي تظهر للمستخدم'] },
+	ادخل: { label: 'ادخل(الرسالة)', params: ['الرسالة التي تظهر للمستخدم'] },
 	مدى: { label: 'مدى(النهاية) أو مدى(البداية, النهاية)', params: ['البداية', 'النهاية'] },
 	نوع: { label: 'نوع(القيمة)', params: ['القيمة'] },
 	طول: { label: 'طول(القيمة)', params: ['النص أو المصفوفة'] },
@@ -229,7 +229,7 @@ function registerFormatter() {
 function registerFormatCommand() {
 	return vscode.commands.registerCommand('alif.formatDocument', async () => {
 		if (!activeEditor()) {
-			vscode.window.showInformationMessage('افتح ملف الف الأول.');
+			vscode.window.showInformationMessage('افتح ملف ألف أولًا.');
 			return;
 		}
 		await vscode.commands.executeCommand('editor.action.formatDocument');
@@ -339,7 +339,8 @@ function registerAutoImport(context) {
 
 // ---------- التشخيصات ----------
 
-const BLOCK_OPENERS = ['دالة', 'اذا', 'اواذا', 'والا', 'بينما', 'لاجل', 'صنف', 'حاول', 'خلل'];
+// لكل هي الصيغة الحالية، ولاجل باقية كاسم قديم عشان الملفات القديمة تفضل شغالة
+const BLOCK_OPENERS = ['دالة', 'اذا', 'اواذا', 'والا', 'بينما', 'لكل', 'لاجل', 'صنف', 'حاول', 'خلل'];
 const DEDENT_KEYWORDS = ['والا', 'اواذا', 'خلل', 'نهاية'];
 
 function startsWithKeyword(line, keywords) {
@@ -382,7 +383,7 @@ function computeDiagnostics(document) {
 			diagnostics.push(
 				new vscode.Diagnostic(
 					new vscode.Range(next, 0, next, nextLine.length),
-					`السطر اللي بعد "${trimmed.split(/[\s(]/)[0]}" لازم يكون متزحزح جوه البلوك`,
+					`السطر التالي لـ"${trimmed.split(/[\s(]/)[0]}" يجب أن يكون مُزاحًا داخل البلوك`,
 					vscode.DiagnosticSeverity.Warning
 				)
 			);
@@ -436,7 +437,7 @@ function registerRtlCommand() {
 		const uri = vscode.window.activeTextEditor && vscode.window.activeTextEditor.document.uri;
 		if (!rtlSupported(uri)) {
 			vscode.window.showInformationMessage(
-				'اتجاه النص لكل سطر محتاج نسخة المحرر المعدّلة. استخدم "معاينة من اليمين لليسار" بدالها.'
+				'ميزة اتجاه النص لكل سطر تحتاج نسخة المحرر المعدّلة. استخدم "معاينة من اليمين لليسار" بدلًا منها.'
 			);
 			return;
 		}
@@ -447,11 +448,11 @@ function registerRtlCommand() {
 			await config.update(RTL_SETTING, !current, vscode.ConfigurationTarget.Global);
 			vscode.window.showInformationMessage(
 				!current
-					? 'اتفعل اتجاه النص من اليمين لليسار للأسطر العربي.'
-					: 'اتقفل اتجاه النص من اليمين لليسار.'
+					? 'تم تشغيل اتجاه النص من اليمين لليسار للأسطر العربية.'
+					: 'تم إيقاف اتجاه النص من اليمين لليسار.'
 			);
 		} catch (error) {
-			vscode.window.showErrorMessage(`مش قادر أغير الإعداد: ${error}`);
+			vscode.window.showErrorMessage(`تعذّر تغيير الإعداد: ${error}`);
 		}
 	});
 }
@@ -495,7 +496,7 @@ function registerRtlPreview(context) {
 	return vscode.commands.registerCommand('alif.previewRtl', () => {
 		const editor = activeEditor();
 		if (!editor) {
-			vscode.window.showInformationMessage('افتح ملف الف الأول.');
+			vscode.window.showInformationMessage('افتح ملف ألف أولًا.');
 			return;
 		}
 		const document = editor.document;
@@ -538,7 +539,7 @@ function registerRunCommand() {
 	return vscode.commands.registerCommand('alif.runCode', async () => {
 		const editor = activeEditor();
 		if (!editor) {
-			vscode.window.showInformationMessage('افتح ملف الف الأول.');
+			vscode.window.showInformationMessage('افتح ملف ألف أولًا.');
 			return;
 		}
 		if (isWeb()) {
@@ -561,7 +562,7 @@ async function runOnDesktop(editor) {
 	const exe = findInterpreter();
 	if (!exe) {
 		const choice = await vscode.window.showWarningMessage(
-			'مفيش مفسّر الف على الجهاز. حدّد مساره في الإعداد alif.interpreterPath، أو شغّل على سيرفر التشغيل.',
+			'لا يوجد مفسّر ألف على الجهاز. حدّد مساره في الإعداد alif.interpreterPath، أو شغّل عبر سيرفر التشغيل.',
 			'افتح الإعداد',
 			'شغّل عبر السيرفر'
 		);
@@ -615,11 +616,20 @@ function findInterpreter() {
 const PLAYGROUND_URL = 'wss://alif-playground.onrender.com';
 const PLAYGROUND_TRIES = 4;
 const PLAYGROUND_RETRY_MS = 3000;
+// السيرفر على خطة مجانية، فأول اتصال بعد سكون بياخد ثواني طويلة. المدد دي
+// هي اللي تمنع إن التشغيل يفضل معلّق للأبد من غير مخرجات ومن غير رسالة.
+const CONNECT_TIMEOUT_MS = 20000;
+const FIRST_OUTPUT_MS = 45000;
+const RUN_LIMIT_MS = 300000;
 const INPUT_GUARD = 'ادخل';
 
 let playgroundSocket = null;
 let playgroundBusy = false;
 let playgroundRuns = 0;
+let noticeShown = false;
+let noticeTimer = null;
+let firstOutputTimer = null;
+let runLimitTimer = null;
 
 // اللوحة: مخرج البرنامج بس، من غير فواصل ولا هيدر. لوحة عادية مش تيرمنال،
 // لأن تيرمنال VS Code بيرسم العربي بالترتيب المنطقي من غير bidi فيطلع مقلوب.
@@ -649,18 +659,22 @@ function connectPlayground(output) {
 		const attempt = () => {
 			tries += 1;
 			let settled = false;
-			const socket = new WebSocket(PLAYGROUND_URL);
-			socket.onopen = () => {
-				settled = true;
-				resolve(socket);
-			};
-			const retry = () => {
+			let socket = null;
+			let timer = null;
+			const settle = (ok) => {
 				if (settled) {
 					return;
 				}
 				settled = true;
+				clearTimeout(timer);
+				if (ok) {
+					resolve(socket);
+					return;
+				}
 				try {
-					socket.close();
+					if (socket) {
+						socket.close();
+					}
 				} catch (error) {
 					// المقبس اللي فشل أصلاً مقفول
 				}
@@ -670,8 +684,16 @@ function connectPlayground(output) {
 				}
 				setTimeout(attempt, PLAYGROUND_RETRY_MS);
 			};
-			socket.onerror = retry;
-			socket.onclose = retry;
+			try {
+				socket = new WebSocket(PLAYGROUND_URL);
+			} catch (error) {
+				settle(false);
+				return;
+			}
+			socket.onopen = () => settle(true);
+			socket.onerror = () => settle(false);
+			socket.onclose = () => settle(false);
+			timer = setTimeout(() => settle(false), CONNECT_TIMEOUT_MS);
 		};
 		attempt();
 	});
@@ -680,6 +702,22 @@ function connectPlayground(output) {
 function setRunning(running) {
 	playgroundBusy = running;
 	vscode.commands.executeCommand('setContext', 'alif.running', running);
+}
+
+function clearRunTimers() {
+	if (noticeTimer) {
+		clearTimeout(noticeTimer);
+		noticeTimer = null;
+	}
+	if (firstOutputTimer) {
+		clearTimeout(firstOutputTimer);
+		firstOutputTimer = null;
+	}
+	if (runLimitTimer) {
+		clearTimeout(runLimitTimer);
+		runLimitTimer = null;
+	}
+	noticeShown = false;
 }
 
 function closePlayground() {
@@ -699,12 +737,18 @@ function closePlayground() {
 
 function finishRun(output, notice, exitCode) {
 	closePlayground();
+	// لو سطر الانتظار هو اللي في اللوحة، امسحه قبل رسالة النهاية عشان اللوحة تفضل نضيفة
+	if (noticeShown) {
+		noticeShown = false;
+		output.clear();
+	}
+	clearRunTimers();
 	setRunning(false);
 	if (notice) {
 		output.error(notice);
 	}
 	if (typeof exitCode === 'number' && exitCode !== 0) {
-		output.error('كود الخروج: ' + exitCode);
+		output.error('رمز الخروج: ' + exitCode);
 	}
 }
 
@@ -712,10 +756,10 @@ function finishRun(output, notice, exitCode) {
 function stopRun() {
 	const output = playgroundChannel();
 	if (!playgroundBusy) {
-		vscode.window.showInformationMessage('مفيش برنامج شغال دلوقتي.');
+		vscode.window.showInformationMessage('لا يوجد برنامج قيد التشغيل الآن.');
 		return;
 	}
-	finishRun(output, 'اتقفل الاتصال. البرنامج بيكمل على السيرفر لحد ما يخلص، مفيش أمر إيقاف في بروتوكول التشغيل.');
+	finishRun(output, 'تم قطع الاتصال. البرنامج يستمر على السيرفر حتى ينتهي؛ لا يوجد أمر إيقاف في بروتوكول التشغيل.');
 }
 
 function markErrorLine(editor, text) {
@@ -743,7 +787,7 @@ function markErrorLine(editor, text) {
 
 function askForInput() {
 	vscode.window
-		.showInputBox({ prompt: 'البرنامج مستني إدخال', placeHolder: 'اكتب سطر واحد' })
+		.showInputBox({ prompt: 'البرنامج في انتظار إدخال', placeHolder: 'اكتب سطرًا واحدًا' })
 		.then((value) => {
 			if (playgroundSocket && playgroundSocket.readyState === 1) {
 				playgroundSocket.send(JSON.stringify({ type: 'input', text: value == null ? '' : value }));
@@ -771,6 +815,17 @@ function handleFrame(raw, editor, output, source) {
 		return;
 	}
 	const text = frame && frame.text != null ? String(frame.text) : '';
+	if (frame.type === 'output' || frame.type === 'error') {
+		// أول حاجة تيجي من البرنامج: امسح سطر الانتظار عشان اللوحة تفضل مخرج البرنامج بس
+		if (noticeShown) {
+			noticeShown = false;
+			output.clear();
+		}
+		if (firstOutputTimer) {
+			clearTimeout(firstOutputTimer);
+			firstOutputTimer = null;
+		}
+	}
 	if (frame.type === 'output') {
 		const clean = stripEcho(text);
 		if (clean) {
@@ -795,20 +850,36 @@ function handleFrame(raw, editor, output, source) {
 
 async function runInBrowser(editor) {
 	const output = playgroundChannel();
+	output.clear();
 	output.show(true);
 	if (playgroundBusy) {
-		output.appendLine('فيه برنامج شغال بالفعل. اضغط إيقاف الأول.');
+		output.appendLine('هناك برنامج قيد التشغيل بالفعل. اضغط "إيقاف التشغيل" أولًا.');
+		return;
+	}
+	if (typeof WebSocket === 'undefined') {
+		finishRun(output, 'هذا المحرر لا يوفّر WebSocket، فلا يمكن التشغيل عبر السيرفر.');
 		return;
 	}
 	setRunning(true);
 	playgroundRuns += 1;
+	clearRunTimers();
+	// سطر انتظار واحد بس، ويظهر لو الاتصال أخد وقت، وينمسح أول ما المخرجات تيجي
+	noticeTimer = setTimeout(() => {
+		noticeTimer = null;
+		noticeShown = true;
+		output.appendLine('جارٍ الاتصال بسيرفر التشغيل…');
+	}, 2500);
 	try {
 		if (!playgroundSocket || playgroundSocket.readyState > 1) {
 			playgroundSocket = await connectPlayground(output);
 		}
 	} catch (error) {
-		finishRun(output, 'مش قادر أوصل بسيرفر التشغيل بعد ' + PLAYGROUND_TRIES + ' محاولات. اتأكد من الإنترنت وجرب تاني.');
+		finishRun(output, 'تعذّر الاتصال بسيرفر التشغيل بعد ' + PLAYGROUND_TRIES + ' محاولات. تحقّق من اتصال الإنترنت ثم أعد المحاولة.');
 		return;
+	}
+	if (noticeTimer) {
+		clearTimeout(noticeTimer);
+		noticeTimer = null;
 	}
 	const socket = playgroundSocket;
 	const source = editor.document.getText();
@@ -816,10 +887,33 @@ async function runInBrowser(editor) {
 	socket.onclose = () => {
 		playgroundSocket = null;
 		if (playgroundBusy) {
-			finishRun(output, 'الاتصال بالسيرفر اتقطع قبل ما البرنامج يخلص.');
+			finishRun(output, 'انقطع الاتصال بالسيرفر قبل انتهاء البرنامج.');
 		}
 	};
-	socket.send(JSON.stringify({ type: 'run', code: source }));
+	try {
+		socket.send(JSON.stringify({ type: 'run', code: source }));
+	} catch (error) {
+		finishRun(output, 'تعذّر إرسال البرنامج إلى السيرفر.');
+		return;
+	}
+	firstOutputTimer = setTimeout(() => {
+		firstOutputTimer = null;
+		if (playgroundBusy) {
+			finishRun(
+				output,
+				'لم يُرسل السيرفر أي مخرجات خلال ' + Math.round(FIRST_OUTPUT_MS / 1000) + ' ثانية، فأُوقف التشغيل حتى لا يبقى معلّقًا.'
+			);
+		}
+	}, FIRST_OUTPUT_MS);
+	runLimitTimer = setTimeout(() => {
+		runLimitTimer = null;
+		if (playgroundBusy) {
+			finishRun(
+				output,
+				'تجاوز التشغيل ' + Math.round(RUN_LIMIT_MS / 60000) + ' دقائق فأُوقف. تحقّق من البرنامج، مثل حلقة لا تنتهي.'
+			);
+		}
+	}, RUN_LIMIT_MS);
 }
 
 function registerStopCommand() {
@@ -845,9 +939,9 @@ const SAMPLE = `# مثال بلغة الف
 اذا س == 3
     اطبع("تم")
 والا
-    اطبع("لسه")
+    اطبع("لم يحن بعد")
 
-# السطر اللي تحت إنجليزي، لازم يفضل من الشمال لليمين
+# السطر التالي إنجليزي، ويبقى من اليسار إلى اليمين
 const total = 1 + 2;
 `;
 
@@ -950,7 +1044,7 @@ function registerRtlText(context) {
 			const config = vscode.workspace.getConfiguration('alif');
 			const now = config.get('rtlText', true) === true;
 			await config.update('rtlText', !now, vscode.ConfigurationTarget.Global);
-			vscode.window.showInformationMessage(now ? 'اتجاه النص لكل سطر اتوقف.' : 'اتجاه النص لكل سطر اشتغل.');
+			vscode.window.showInformationMessage(now ? 'تم إيقاف اتجاه النص لكل سطر.' : 'تم تشغيل اتجاه النص لكل سطر.');
 		})
 	);
 }
@@ -972,7 +1066,7 @@ function registerStatusBar(context) {
 		} else {
 			item.text = '$(eye) RTL معاينة';
 			item.tooltip =
-				'النسخة دي من المحرر ما فيهاش اتجاه النص لكل سطر. اضغط لفتح معاينة من اليمين لليسار.';
+				'هذه النسخة من المحرر لا تدعم اتجاه النص لكل سطر. اضغط لفتح معاينة من اليمين لليسار.';
 			item.command = 'alif.previewRtl';
 		}
 		item.show();
@@ -1000,7 +1094,7 @@ function announceRtlOnce(context) {
 	}
 	context.globalState.update(RTL_NOTICE_KEY, true);
 	vscode.window.showInformationMessage(
-		'اتجاه النص لكل سطر محتاج نسخة المحرر المعدّلة (Alif). باقي الإضافة شغال عادي، وفيه "معاينة من اليمين لليسار" تعرض الملف بالاتجاه الصح.'
+		'ميزة اتجاه النص لكل سطر تحتاج نسخة المحرر المعدّلة (Alif). بقية الإضافة تعمل بشكل عادي، وهناك "معاينة من اليمين لليسار" تعرض الملف بالاتجاه الصحيح.'
 	);
 }
 
