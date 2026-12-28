@@ -317,6 +317,44 @@ function keywordCompletionItems() {
 	return keywordItems;
 }
 
+// أسماء المكتبة القياسية والنواة من مستودع ألف (commit d95ca0f): library/*.aliflib و Objects/clinic/*.cpp.h
+const STDLIB = {
+	'المكتبة القياسية': [
+	'تسوية_الترميز', 'دالة_البحث', 'عزل', 'طول_انتقائي', 'اوجد_انتقائي', 'حقن_غير_مرتب', 'ت_',
+	'ولد_عدد_صحيح_عام', 'تكيف', 'ولد_اعداد', 'ترميز_مرمز_سقيم', 'الترميز', 'مرمز_تزايدي',
+	'فاك_ترميز_تزايدي', 'تدفق_الكتابة', 'تدفق_القراءة', 'اجلب_مدخل_السجل', 'عشوائية',
+	'معلومات_برمجية_الترميز'
+	],
+	'النواة': [
+	'__استورد__', 'اجمع', 'احذف_صفة', 'ادخل', 'اسماء_عامة', 'اسماء_محلية', 'اضف_صفة', 'تحقق_الكل',
+	'تحقق_اي', 'ترجم', 'ثماني', 'ثنائي', 'حرف', 'رمز', 'ست_عشري', 'قرب', 'نفذ', 'هل_نوع',
+	'يملك_صفة', 'اضف', 'اطل', 'استبدل', 'احضر', 'اسحب', 'عناصر', 'قيم', 'مفاتيح', '__تنسيق__',
+	'__قرب__', 'اجلب_كائن_مصرف', 'انشئ_حيوي', 'انشئ_ضمني', 'اوجد_مصرف', 'لاحقات_الامتداد',
+	'نفذ_حيوي', 'نفذ_ضمني', 'هل_ضمني', 'هل_مصرف', 'ادرج', 'امسح', 'رتب', 'طول_الثنائي', 'المضروب',
+	'حد_ادنى', 'حد_اعلى', 'درجة', 'راديان', 'قم_اصغر', 'قم_اكبر', 'مسافة', 'اخرج', 'خطاف_الخلل',
+	'__اجلب_وسيطات_جديدة__', '__subclasses__', 'ازل_سابقة', 'ازل_لاحقة', 'افصل', 'افصل_ع', 'اقسم',
+	'اقسم_ع', 'اوجد', 'جرد', 'جرد_يسار', 'جرد_يمين', 'حرف_صغير', 'كم', 'هل_ترميز_بدائي',
+	'هل_حرف_عدد', 'يبدا_ب', 'ينتهي_ب'
+	],
+};
+
+// القائمة ثابتة فبتتبني مرة واحدة، والفلترة بالبادئة زي كلمات الملف
+let stdlibItems = null;
+
+function stdlibCompletionItems(prefix) {
+	if (!stdlibItems) {
+		stdlibItems = [];
+		for (const group of Object.keys(STDLIB)) {
+			for (const name of STDLIB[group]) {
+				const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Function);
+				item.detail = group;
+				stdlibItems.push(item);
+			}
+		}
+	}
+	return stdlibItems.filter((item) => !prefix || String(item.label).startsWith(prefix));
+}
+
 function registerWordCompletion() {
 	return vscode.languages.registerCompletionItemProvider('alif', {
 		provideCompletionItems(document, position) {
@@ -338,6 +376,13 @@ function registerWordCompletion() {
 			// كلمات اللغة نفسها، مش كلمات الملف بس (ومفلترة بالبادئة برضه)
 			for (const item of keywordCompletionItems()) {
 				if (!prefix || String(item.label).startsWith(prefix)) {
+					items.push(item);
+				}
+			}
+			// المكتبة القياسية والنواة، من غير تكرار لكلمة موجودة أصلاً في الملف
+			const seen = new Set(items.map((item) => String(item.label)));
+			for (const item of stdlibCompletionItems(prefix)) {
+				if (!seen.has(String(item.label))) {
 					items.push(item);
 				}
 			}
