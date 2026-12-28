@@ -347,7 +347,8 @@ function stdlibCompletionItems(prefix) {
 		for (const group of Object.keys(STDLIB)) {
 			for (const name of STDLIB[group]) {
 				const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Function);
-				item.detail = group;
+				// detail لاتيني قصير: العربي في قائمة الإكمال بيطلع معكوس في VS Code
+				item.detail = group === 'النواة' ? 'core' : 'stdlib';
 				stdlibItems.push(item);
 			}
 		}
